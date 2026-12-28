@@ -48,4 +48,4 @@ cargo test --no-default-features   # 不链接 ONNX Runtime 的快速子集
 
 ## 许可证
 
-提交贡献即表示你同意以 [Apache-2.0](LICENSE) 许可证发布你的贡献。
+提交贡献即表示你同意以 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE) 许可证发布你的贡献（源码可用协议，排除 Anthropic / Claude 及相关主体）。

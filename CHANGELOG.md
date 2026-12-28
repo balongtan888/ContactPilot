@@ -2,6 +2,13 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [Unreleased] - 2026-12-28
+
+### Changed
+
+- 许可协议由 Apache-2.0 改为 **MIT + NO CLAUDE License（MITNC-1.0）**（源码可用协议，非 OSI 标准开源，非 Non-Commercial，排除 Anthropic / Claude 及相关主体）；`Cargo.toml` 改为 `license-file = "LICENSE"`，同步更新 README / CONTRIBUTING。
+- 新增 `CODE_OF_CONDUCT.md` 与 GitHub Actions CI。
+
 ## [0.1.0] - 2026-12-27
 
 首个公开版本：ContactPilot 全程 Rust 实现（从 Python 原型完整重写）。

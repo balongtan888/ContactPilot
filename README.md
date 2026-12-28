@@ -3,7 +3,7 @@
 **开源 AI 智能联系人管理与 Computer Use 自动化（Rust 全程实现）**
 
 [![Rust](https://img.shields.io/badge/Rust-1.92%2B-orange.svg)](https://www.rust-lang.org/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 [![Status](https://img.shields.io/badge/status-v0.1.0-yellow.svg)](CHANGELOG.md)
 
 ContactPilot 是一个 AI 驱动的联系人整理 Agent：通过 **OCR / Computer Use（MCP）/ ADB** 读取微信联系人界面，用规则 + 可选 LLM 理解与分类联系人，生成统一备注（`姓名-公司-职位`）和标准标签，并在**用户显式确认**后执行批量备注/标签/权限任务，全程审计、可回读验证、可重试、可备份恢复。
@@ -261,4 +261,4 @@ scripts/fetch_ocr_models.sh  预下载 PP-OCRv6 small 模型（可选）
 
 ## 许可证
 
-[Apache-2.0](LICENSE) © 2026 ContactPilot contributors
+[MIT + NO CLAUDE License（MITNC-1.0）](LICENSE) © 2026 ContactPilot contributors —— 源码可用（Source Available）协议，非 OSI 标准开源、非 Non-Commercial，明确排除 Anthropic / Claude 及相关主体
