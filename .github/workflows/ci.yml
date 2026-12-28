@@ -31,7 +31,7 @@ jobs:
 
       - name: Show failure details
         if: failure()
-        run: tail -n 80 /tmp/test.log | sed 's/^/::error::/'
+        run: tail -n 5 /tmp/test.log | sed 's/^/::error::/'
 
   ocr:
     name: OCR feature (RapidOCR + ONNX Runtime)
@@ -63,4 +63,4 @@ jobs:
 
       - name: Show failure details
         if: failure()
-        run: tail -n 80 /tmp/test.log | sed 's/^/::error::/'
+        run: tail -n 5 /tmp/test.log | sed 's/^/::error::/'
