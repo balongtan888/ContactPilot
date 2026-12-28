@@ -21,7 +21,12 @@ impl<'a> PermissionManager<'a> {
     }
 
     /// Status of one capability; missing records are `UNKNOWN` by definition.
-    pub fn status(&self, platform: &str, app_version: &str, kind: PermissionKind) -> CapabilityStatus {
+    pub fn status(
+        &self,
+        platform: &str,
+        app_version: &str,
+        kind: PermissionKind,
+    ) -> CapabilityStatus {
         self.storage
             .get_capability(platform, kind, app_version)
             .ok()
@@ -52,7 +57,12 @@ impl<'a> PermissionManager<'a> {
     }
 
     /// Gate: only a verified `SUPPORTED` capability is allowed to execute.
-    pub fn ensure_allowed(&self, platform: &str, app_version: &str, kind: PermissionKind) -> Result<(), String> {
+    pub fn ensure_allowed(
+        &self,
+        platform: &str,
+        app_version: &str,
+        kind: PermissionKind,
+    ) -> Result<(), String> {
         let cap = self
             .storage
             .get_capability(platform, kind, app_version)
@@ -66,7 +76,11 @@ impl<'a> PermissionManager<'a> {
                 platform,
                 app_version,
                 c.status,
-                if c.evidence.is_empty() { String::new() } else { format!("（{}）", c.evidence) }
+                if c.evidence.is_empty() {
+                    String::new()
+                } else {
+                    format!("（{}）", c.evidence)
+                }
             )),
             None => Err(format!(
                 "权限能力「{}」在 {}@{} 上尚无探测记录（UNKNOWN），拒绝执行",
@@ -81,7 +95,10 @@ impl<'a> PermissionManager<'a> {
     /// verified record for the same platform/version/kind.
     pub fn record(&self, cap: &PermissionCapability) -> StorageResult<()> {
         if cap.status == CapabilityStatus::Unknown {
-            if let Some(existing) = self.storage.get_capability(&cap.platform, cap.kind, &cap.app_version)? {
+            if let Some(existing) =
+                self.storage
+                    .get_capability(&cap.platform, cap.kind, &cap.app_version)?
+            {
                 if existing.status != CapabilityStatus::Unknown {
                     return Ok(());
                 }
@@ -115,7 +132,11 @@ impl<'a> PermissionManager<'a> {
             kind,
             status,
             evidence: evidence.to_string(),
-            verified_at: if status == CapabilityStatus::Unknown { None } else { Some(Utc::now()) },
+            verified_at: if status == CapabilityStatus::Unknown {
+                None
+            } else {
+                Some(Utc::now())
+            },
         };
         self.storage.save_capability(&cap)?;
         Ok(cap)

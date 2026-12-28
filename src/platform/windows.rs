@@ -64,7 +64,11 @@ impl WindowsMcpBackend {
                 "CONTACTPILOT_WINDOWS_MCP_CMD is not set; configure the Windows-MCP launch command first".into(),
             ));
         }
-        Self::connect(&settings.windows_mcp_command, &settings.windows_mcp_args, Duration::from_secs(60))
+        Self::connect(
+            &settings.windows_mcp_command,
+            &settings.windows_mcp_args,
+            Duration::from_secs(60),
+        )
     }
 
     pub fn list_tools(&self) -> McpResult<Vec<ToolDescriptor>> {
@@ -86,7 +90,9 @@ impl WindowsMcpBackend {
         if let Some(b64) = output.images.first() {
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(b64)
-                .map_err(|e| McpError::Protocol(format!("invalid base64 image from Screenshot: {e}")))?;
+                .map_err(|e| {
+                    McpError::Protocol(format!("invalid base64 image from Screenshot: {e}"))
+                })?;
             std::fs::create_dir_all(&self.screenshot_dir)?;
             std::fs::write(&path, &bytes)?;
             return Ok(path);
@@ -112,7 +118,11 @@ impl WindowsMcpBackend {
     }
 
     pub fn click_loc(&self, x: f64, y: f64) -> McpResult<ToolCallOutput> {
-        let args = jobj(vec![("loc", loc(x, y)), ("button", json!("left")), ("clicks", json!(1))]);
+        let args = jobj(vec![
+            ("loc", loc(x, y)),
+            ("button", json!("left")),
+            ("clicks", json!(1)),
+        ]);
         self.client.call_tool("Click", args)?.into_ok()
     }
 
@@ -121,7 +131,13 @@ impl WindowsMcpBackend {
         self.client.call_tool("Click", args)?.into_ok()
     }
 
-    pub fn click_with(&self, x: f64, y: f64, button: &str, clicks: u32) -> McpResult<ToolCallOutput> {
+    pub fn click_with(
+        &self,
+        x: f64,
+        y: f64,
+        button: &str,
+        clicks: u32,
+    ) -> McpResult<ToolCallOutput> {
         let args = jobj(vec![
             ("loc", loc(x, y)),
             ("button", json!(button)),
@@ -133,12 +149,26 @@ impl WindowsMcpBackend {
     pub fn type_text(&self, text: &str, options: &TypeOptions) -> McpResult<ToolCallOutput> {
         let args = jobj(vec![
             ("text", json!(text)),
-            ("loc", options.loc.map(|l| loc(l[0], l[1])).unwrap_or(Value::Null)),
-            ("label", options.label.as_ref().map(|l| json!(l)).unwrap_or(Value::Null)),
+            (
+                "loc",
+                options.loc.map(|l| loc(l[0], l[1])).unwrap_or(Value::Null),
+            ),
+            (
+                "label",
+                options
+                    .label
+                    .as_ref()
+                    .map(|l| json!(l))
+                    .unwrap_or(Value::Null),
+            ),
             ("clear", json!(options.clear)),
             (
                 "caret_position",
-                options.caret_position.as_ref().map(|c| json!(c)).unwrap_or(Value::Null),
+                options
+                    .caret_position
+                    .as_ref()
+                    .map(|c| json!(c))
+                    .unwrap_or(Value::Null),
             ),
             ("press_enter", json!(options.press_enter)),
         ]);
@@ -172,7 +202,12 @@ impl WindowsMcpBackend {
         self.client.call_tool("Move", args)?.into_ok()
     }
 
-    pub fn drag(&self, from: (f64, f64), to: (f64, f64), duration: f64) -> McpResult<ToolCallOutput> {
+    pub fn drag(
+        &self,
+        from: (f64, f64),
+        to: (f64, f64),
+        duration: f64,
+    ) -> McpResult<ToolCallOutput> {
         let args = jobj(vec![
             ("from_loc", loc(from.0, from.1)),
             ("loc", loc(to.0, to.1)),
@@ -226,18 +261,21 @@ pub fn elements_from_snapshot(snapshot: &Value) -> Vec<UiElement> {
             continue;
         };
         for element in elements {
-            let bounds = element.get("bounds").and_then(|b| b.as_array()).and_then(|arr| {
-                if arr.len() == 4 {
-                    Some([
-                        arr[0].as_f64().unwrap_or(0.0) as f32,
-                        arr[1].as_f64().unwrap_or(0.0) as f32,
-                        arr[2].as_f64().unwrap_or(0.0) as f32,
-                        arr[3].as_f64().unwrap_or(0.0) as f32,
-                    ])
-                } else {
-                    None
-                }
-            });
+            let bounds = element
+                .get("bounds")
+                .and_then(|b| b.as_array())
+                .and_then(|arr| {
+                    if arr.len() == 4 {
+                        Some([
+                            arr[0].as_f64().unwrap_or(0.0) as f32,
+                            arr[1].as_f64().unwrap_or(0.0) as f32,
+                            arr[2].as_f64().unwrap_or(0.0) as f32,
+                            arr[3].as_f64().unwrap_or(0.0) as f32,
+                        ])
+                    } else {
+                        None
+                    }
+                });
             let text = element
                 .get("text")
                 .and_then(|v| v.as_str())
@@ -247,7 +285,11 @@ pub fn elements_from_snapshot(snapshot: &Value) -> Vec<UiElement> {
                 id: element
                     .get("id")
                     .or_else(|| element.get("runtime_id"))
-                    .and_then(|v| v.as_str().map(|s| s.to_string()).or_else(|| v.as_i64().map(|n| n.to_string())))
+                    .and_then(|v| {
+                        v.as_str()
+                            .map(|s| s.to_string())
+                            .or_else(|| v.as_i64().map(|n| n.to_string()))
+                    })
                     .unwrap_or_default(),
                 label: element
                     .get("label")
@@ -262,7 +304,10 @@ pub fn elements_from_snapshot(snapshot: &Value) -> Vec<UiElement> {
                     .unwrap_or("")
                     .to_string(),
                 bounds,
-                clickable: element.get("clickable").and_then(|v| v.as_bool()).unwrap_or(false),
+                clickable: element
+                    .get("clickable")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false),
                 text,
             });
         }
@@ -303,7 +348,10 @@ impl crate::platform::wechat_desktop::ScreenSource for WindowsMcpScreen {
         let ocr_result: OcrResult = ocr.recognize(&path)?;
         let mut lines: Vec<String> = ocr_result.texts();
         for element in &elements {
-            let label = element.text.clone().unwrap_or_else(|| element.label.clone());
+            let label = element
+                .text
+                .clone()
+                .unwrap_or_else(|| element.label.clone());
             if !label.trim().is_empty() && !lines.iter().any(|l| l == &label) {
                 lines.push(label);
             }

@@ -15,10 +15,11 @@ use contactpilot::platform::wechat_android::{WeChatAndroid, PLATFORM};
 use contactpilot::platform::{PlatformAdapter, PlatformError};
 
 const TINY_PNG: &[u8] = &[
-    0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, b'I', b'H', b'D', b'R', 0x00, 0x00, 0x00, 0x01,
-    0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, b'I', b'D',
-    b'A', b'T', 0x78, 0xda, 0x63, 0x60, 0x60, 0x60, 0x00, 0x00, 0x00, 0x05, 0x00, 0x01, 0xa5, 0xf6, 0x45, 0x40, 0x00,
-    0x00, 0x00, 0x00, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82,
+    0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, b'I', b'H', b'D', b'R',
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+    0x89, 0x00, 0x00, 0x00, 0x0d, b'I', b'D', b'A', b'T', 0x78, 0xda, 0x63, 0x60, 0x60, 0x60, 0x00,
+    0x00, 0x00, 0x05, 0x00, 0x01, 0xa5, 0xf6, 0x45, 0x40, 0x00, 0x00, 0x00, 0x00, b'I', b'E', b'N',
+    b'D', 0xae, 0x42, 0x60, 0x82,
 ];
 
 const LIST_XML: &str = r#"<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
@@ -86,7 +87,10 @@ esac
 fn adb_client_runs_devices_screencap_dump_and_input_commands() {
     let dir = temp_dir("adb_client");
     let script = fake_adb(&dir, LIST_XML);
-    let adb = AdbClient::new(script.to_string_lossy().to_string(), Some("emulator-5554".to_string()));
+    let adb = AdbClient::new(
+        script.to_string_lossy().to_string(),
+        Some("emulator-5554".to_string()),
+    );
 
     let devices = adb.devices().unwrap();
     assert_eq!(devices.len(), 1);
@@ -148,7 +152,10 @@ fn wechat_android_scans_uia_list_uses_ocr_fallback_and_guards_writes() {
     let script = fake_adb(&dir, LIST_XML);
     let work = dir.join("shots");
     let mut adapter = WeChatAndroid::new(
-        AdbClient::new(script.to_string_lossy().to_string(), Some("emulator-5554".to_string())),
+        AdbClient::new(
+            script.to_string_lossy().to_string(),
+            Some("emulator-5554".to_string()),
+        ),
         "8.0.49",
         &work,
     );
@@ -159,11 +166,22 @@ fn wechat_android_scans_uia_list_uses_ocr_fallback_and_guards_writes() {
     let profiles = adapter.scan_contacts(&mut ocr).unwrap();
     assert_eq!(ocr.calls, 1, "screencap must be fed to OCR");
     let keys: Vec<&str> = profiles.iter().map(|p| p.platform_key.as_str()).collect();
-    assert_eq!(keys, vec!["张伟", "李娜"], "other-package and chrome nodes are filtered out");
+    assert_eq!(
+        keys,
+        vec!["张伟", "李娜"],
+        "other-package and chrome nodes are filtered out"
+    );
     assert!(profiles.iter().all(|p| p.platform == PLATFORM));
     assert_eq!(profiles[0].field_value("name"), Some("张伟"));
     assert!(profiles[0].fields["name"].verified);
-    assert_eq!(profiles[0].fields["name"].source.as_ref().unwrap().source_type, contactpilot::models::SourceType::Uia);
+    assert_eq!(
+        profiles[0].fields["name"]
+            .source
+            .as_ref()
+            .unwrap()
+            .source_type,
+        contactpilot::models::SourceType::Uia
+    );
     assert!(profiles[0].remark.value.is_none());
 
     // Screenshot was saved into work dir with the PNG bytes from the device.
@@ -171,11 +189,26 @@ fn wechat_android_scans_uia_list_uses_ocr_fallback_and_guards_writes() {
     assert_eq!(std::fs::read(&saved).unwrap(), TINY_PNG);
 
     // OCR fallback when the accessibility tree has no candidate nodes.
-    let ocr_profiles = adapter.scan_from_nodes(&[], &["通讯录".to_string(), "搜索".to_string(), "张伟".to_string(), "李娜".to_string()]);
-    let keys: Vec<&str> = ocr_profiles.iter().map(|p| p.platform_key.as_str()).collect();
+    let ocr_profiles = adapter.scan_from_nodes(
+        &[],
+        &[
+            "通讯录".to_string(),
+            "搜索".to_string(),
+            "张伟".to_string(),
+            "李娜".to_string(),
+        ],
+    );
+    let keys: Vec<&str> = ocr_profiles
+        .iter()
+        .map(|p| p.platform_key.as_str())
+        .collect();
     assert_eq!(keys, vec!["张伟", "李娜"]);
     assert_eq!(
-        ocr_profiles[0].fields["name"].source.as_ref().unwrap().source_type,
+        ocr_profiles[0].fields["name"]
+            .source
+            .as_ref()
+            .unwrap()
+            .source_type,
         contactpilot::models::SourceType::Ocr
     );
 
@@ -189,22 +222,41 @@ fn wechat_android_scans_uia_list_uses_ocr_fallback_and_guards_writes() {
         Some("张伟-重庆某某机器人科技有限公司-采购经理")
     );
     assert_eq!(detail[0].field_value("phone"), Some("13800001234"));
-    assert_eq!(detail[0].remark.source.as_ref().unwrap().source_type, contactpilot::models::SourceType::Uia);
+    assert_eq!(
+        detail[0].remark.source.as_ref().unwrap().source_type,
+        contactpilot::models::SourceType::Uia
+    );
 
     // refresh_contact reads the (list) dump again.
-    let refreshed = adapter.refresh_contact("张伟").unwrap().expect("张伟 on screen");
+    let refreshed = adapter
+        .refresh_contact("张伟")
+        .unwrap()
+        .expect("张伟 on screen");
     assert_eq!(refreshed.platform_key, "张伟");
     assert!(adapter.refresh_contact("不存在").unwrap().is_none());
 
     // Every write path is guarded on Android too.
     let err = adapter.set_remark("张伟", "张伟-某公司").unwrap_err();
-    assert!(matches!(err, PlatformError::UnverifiedCapability(_, _)), "{err}");
+    assert!(
+        matches!(err, PlatformError::UnverifiedCapability(_, _)),
+        "{err}"
+    );
     assert!(err.to_string().contains("尚未在真机上验证"));
-    let err = adapter.set_permission("张伟", PermissionKind::Mute, true).unwrap_err();
-    assert!(matches!(err, PlatformError::UnverifiedCapability(_, _)), "{err}");
-    assert!(matches!(adapter.read_remark("张伟").unwrap_err(), PlatformError::NotImplemented(_)));
+    let err = adapter
+        .set_permission("张伟", PermissionKind::Mute, true)
+        .unwrap_err();
+    assert!(
+        matches!(err, PlatformError::UnverifiedCapability(_, _)),
+        "{err}"
+    );
     assert!(matches!(
-        adapter.read_permission("张伟", PermissionKind::Mute).unwrap_err(),
+        adapter.read_remark("张伟").unwrap_err(),
+        PlatformError::NotImplemented(_)
+    ));
+    assert!(matches!(
+        adapter
+            .read_permission("张伟", PermissionKind::Mute)
+            .unwrap_err(),
         PlatformError::NotImplemented(_)
     ));
     for kind in PermissionKind::all() {
@@ -219,7 +271,10 @@ fn engine_on_wechat_android_marks_unverified_actions_failed_and_blocks_permissio
     let work = dir.join("shots");
     let storage = mem_storage();
     let adapter = WeChatAndroid::new(
-        AdbClient::new(script.to_string_lossy().to_string(), Some("emulator-5554".to_string())),
+        AdbClient::new(
+            script.to_string_lossy().to_string(),
+            Some("emulator-5554".to_string()),
+        ),
         "8.0.49",
         &work,
     );
@@ -240,11 +295,15 @@ fn engine_on_wechat_android_marks_unverified_actions_failed_and_blocks_permissio
     assert_eq!(report.succeeded, 0);
     assert_eq!(report.failed, 2);
     assert!(report.results.iter().all(|r| r.attempts == 1));
-    assert!(report
-        .results
-        .iter()
-        .all(|r| r.error.as_deref().unwrap_or("").contains("尚未在真机上验证")));
-    assert_eq!(storage.get_task(&plan.id).unwrap().unwrap().status, TaskStatus::Failed);
+    assert!(report.results.iter().all(|r| r
+        .error
+        .as_deref()
+        .unwrap_or("")
+        .contains("尚未在真机上验证")));
+    assert_eq!(
+        storage.get_task(&plan.id).unwrap().unwrap().status,
+        TaskStatus::Failed
+    );
 
     // Permission task: every item is blocked by the UNKNOWN capability gate.
     let perm_plan = engine.submit("为指定类别好友开启消息免打扰").unwrap();
@@ -257,7 +316,10 @@ fn engine_on_wechat_android_marks_unverified_actions_failed_and_blocks_permissio
     assert_eq!(perm_report.succeeded, 0);
     assert_eq!(perm_report.failed, 0);
     assert_eq!(perm_report.skipped, 2);
-    assert_eq!(storage.get_task(&perm_plan.id).unwrap().unwrap().status, TaskStatus::Failed);
+    assert_eq!(
+        storage.get_task(&perm_plan.id).unwrap().unwrap().status,
+        TaskStatus::Failed
+    );
 
     let cap = storage
         .get_capability("wechat_android", PermissionKind::Mute, "8.0.49")

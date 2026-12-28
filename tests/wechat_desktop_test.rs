@@ -2,15 +2,19 @@ mod common;
 
 use std::collections::VecDeque;
 
-use common::{mem_storage};
+use common::mem_storage;
 
 use contactpilot::engine::TaskEngine;
-use contactpilot::models::{CapabilityStatus, PermissionKind, RemarkRule, RemarkStatus, TaskStatus};
+use contactpilot::models::{
+    CapabilityStatus, PermissionKind, RemarkRule, RemarkStatus, TaskStatus,
+};
 use contactpilot::ocr::UnavailableOcrEngine;
 use contactpilot::platform::wechat_desktop::{
     detect_scene, parse_detail, parse_list_entries, ScreenSource, WeChatDesktop, PLATFORM,
 };
-use contactpilot::platform::{ObservationChannel, PlatformAdapter, PlatformError, ScreenContext, UiElement};
+use contactpilot::platform::{
+    ObservationChannel, PlatformAdapter, PlatformError, ScreenContext, UiElement,
+};
 use contactpilot::remark::propose_remark;
 
 const APP_VERSION: &str = "3.9.12.51";
@@ -26,7 +30,12 @@ fn el(role: &str, label: &str, clickable: bool) -> UiElement {
     }
 }
 
-fn ctx(scene: &str, title: Option<&str>, lines: &[&str], elements: Vec<UiElement>) -> ScreenContext {
+fn ctx(
+    scene: &str,
+    title: Option<&str>,
+    lines: &[&str],
+    elements: Vec<UiElement>,
+) -> ScreenContext {
     ScreenContext {
         platform: String::new(),
         scene: scene.to_string(),
@@ -52,7 +61,10 @@ impl ScriptedScreen {
 }
 
 impl ScreenSource for ScriptedScreen {
-    fn capture(&mut self, _ocr: &mut dyn contactpilot::ocr::OcrEngine) -> Result<ScreenContext, PlatformError> {
+    fn capture(
+        &mut self,
+        _ocr: &mut dyn contactpilot::ocr::OcrEngine,
+    ) -> Result<ScreenContext, PlatformError> {
         self.pending
             .pop_front()
             .ok_or_else(|| PlatformError::Message("scripted screen ran out of contexts".into()))
@@ -66,7 +78,12 @@ impl ScreenSource for ScriptedScreen {
 #[test]
 fn detect_scene_classifies_list_detail_and_unknown() {
     // UI tree rows → list
-    let list = ctx("", None, &["微信"], vec![el("ListItem", "张伟", true), el("Button", "通讯录", true)]);
+    let list = ctx(
+        "",
+        None,
+        &["微信"],
+        vec![el("ListItem", "张伟", true), el("Button", "通讯录", true)],
+    );
     assert_eq!(detect_scene(&list), "contact_list");
     // title with separator → detail
     let detail_title = ctx("", Some("张伟 - 备注"), &["张伟"], vec![]);
@@ -91,7 +108,7 @@ fn list_entries_prefer_uia_rows_and_fall_back_to_ocr_lines() {
         vec![
             el("ListItem", "张伟", true),
             el("ListItem", "李娜", true),
-            el("ListItem", "", true), // empty label skipped
+            el("ListItem", "", true),     // empty label skipped
             el("Button", "通讯录", true), // chrome button skipped
         ],
     );
@@ -105,7 +122,15 @@ fn list_entries_prefer_uia_rows_and_fall_back_to_ocr_lines() {
     let ocr_only = ctx(
         "contact_list",
         None,
-        &["通讯录", "新的朋友", "搜索", "张伟", "李娜", "备注：张伟-某公司", "重庆某某机器人科技有限公司"],
+        &[
+            "通讯录",
+            "新的朋友",
+            "搜索",
+            "张伟",
+            "李娜",
+            "备注：张伟-某公司",
+            "重庆某某机器人科技有限公司",
+        ],
         vec![],
     );
     let entries = parse_list_entries(&ocr_only);
@@ -132,9 +157,15 @@ fn parse_detail_extracts_observed_profile_from_title_and_lines() {
     assert_eq!(profile.platform, PLATFORM);
     assert_eq!(profile.platform_key, "张伟");
     assert_eq!(profile.field_value("name"), Some("张伟"));
-    assert_eq!(profile.remark.value.as_deref(), Some("张伟-重庆某某机器人科技有限公司-采购经理"));
+    assert_eq!(
+        profile.remark.value.as_deref(),
+        Some("张伟-重庆某某机器人科技有限公司-采购经理")
+    );
     assert_eq!(profile.field_value("phone"), Some("13800001234"));
-    assert_eq!(profile.field_value("company"), Some("重庆某某机器人科技有限公司"));
+    assert_eq!(
+        profile.field_value("company"),
+        Some("重庆某某机器人科技有限公司")
+    );
     assert_eq!(profile.field_value("title"), Some("采购经理"));
 
     // Empty screen → None.
@@ -152,7 +183,10 @@ fn wechat_desktop_observes_list_and_guards_every_write() {
     let detail = ctx(
         "contact_detail",
         Some("张伟 - 备注"),
-        &["备注：张伟-重庆某某机器人科技有限公司-采购经理", "电话：13800001234"],
+        &[
+            "备注：张伟-重庆某某机器人科技有限公司-采购经理",
+            "电话：13800001234",
+        ],
         vec![],
     );
     let mut adapter = WeChatDesktop::new(Box::new(ScriptedScreen::new(vec![
@@ -172,18 +206,34 @@ fn wechat_desktop_observes_list_and_guards_every_write() {
 
     // scan_contacts on the captured list context (observe again the same list? -> use refresh path)
     // Use the detail context for refresh_contact.
-    let refreshed = adapter.refresh_contact("张伟").unwrap().expect("detail resolves key 张伟");
-    assert_eq!(refreshed.remark.value.as_deref(), Some("张伟-重庆某某机器人科技有限公司-采购经理"));
+    let refreshed = adapter
+        .refresh_contact("张伟")
+        .unwrap()
+        .expect("detail resolves key 张伟");
+    assert_eq!(
+        refreshed.remark.value.as_deref(),
+        Some("张伟-重庆某某机器人科技有限公司-采购经理")
+    );
     assert!(refreshed.remark.verified);
     assert!(adapter.refresh_contact("不存在").unwrap().is_none());
 
     // All writes are guarded: no fake success on a real client.
     let err = adapter.set_remark("张伟", "张伟-某公司").unwrap_err();
-    assert!(matches!(err, PlatformError::UnverifiedCapability(_, _)), "got {err}");
+    assert!(
+        matches!(err, PlatformError::UnverifiedCapability(_, _)),
+        "got {err}"
+    );
     assert!(err.to_string().contains("尚未在真实 Windows 微信上验证"));
-    let err = adapter.set_permission("张伟", PermissionKind::Mute, true).unwrap_err();
-    assert!(matches!(err, PlatformError::UnverifiedCapability(_, _)), "got {err}");
-    let err = adapter.read_permission("张伟", PermissionKind::Mute).unwrap_err();
+    let err = adapter
+        .set_permission("张伟", PermissionKind::Mute, true)
+        .unwrap_err();
+    assert!(
+        matches!(err, PlatformError::UnverifiedCapability(_, _)),
+        "got {err}"
+    );
+    let err = adapter
+        .read_permission("张伟", PermissionKind::Mute)
+        .unwrap_err();
     assert!(matches!(err, PlatformError::NotImplemented(_)), "got {err}");
     for kind in PermissionKind::all() {
         assert_eq!(adapter.probe_permission(kind), CapabilityStatus::Unknown);
@@ -204,7 +254,11 @@ fn engine_on_wechat_desktop_never_claims_unverified_writes() {
         vec![el("ListItem", "张伟", true), el("ListItem", "李娜", true)],
     );
     let storage = mem_storage();
-    let adapter = WeChatDesktop::new(Box::new(ScriptedScreen::new(vec![list.clone(), list.clone(), list])));
+    let adapter = WeChatDesktop::new(Box::new(ScriptedScreen::new(vec![
+        list.clone(),
+        list.clone(),
+        list,
+    ])));
     let mut engine = TaskEngine::new(&storage, Box::new(adapter), Box::new(UnavailableOcrEngine));
     engine.max_retries = 1;
 
@@ -213,7 +267,13 @@ fn engine_on_wechat_desktop_never_claims_unverified_writes() {
     let contacts = storage.list_contacts(Some("wechat_desktop")).unwrap();
     assert_eq!(contacts.len(), 2);
     assert!(contacts.iter().all(|c| c.fields["name"].verified));
-    assert_eq!(contacts.iter().map(|c| c.display_name()).collect::<Vec<_>>(), vec!["张伟", "李娜"]);
+    assert_eq!(
+        contacts
+            .iter()
+            .map(|c| c.display_name())
+            .collect::<Vec<_>>(),
+        vec!["张伟", "李娜"]
+    );
 
     // Rule-based proposal for name-only profiles is the name itself.
     let rst = propose_remark(&contacts[0], &RemarkRule::default());
@@ -231,11 +291,15 @@ fn engine_on_wechat_desktop_never_claims_unverified_writes() {
     assert_eq!(report.succeeded, 0);
     assert_eq!(report.verified, 0);
     assert_eq!(report.failed, 2);
-    assert!(report
-        .results
-        .iter()
-        .all(|r| r.error.as_deref().unwrap_or("").contains("尚未在真实 Windows 微信上验证")));
-    assert_eq!(storage.get_task(&plan.id).unwrap().unwrap().status, TaskStatus::Failed);
+    assert!(report.results.iter().all(|r| r
+        .error
+        .as_deref()
+        .unwrap_or("")
+        .contains("尚未在真实 Windows 微信上验证")));
+    assert_eq!(
+        storage.get_task(&plan.id).unwrap().unwrap().status,
+        TaskStatus::Failed
+    );
     // No remark history entry is `applied`; every attempt is recorded as failed.
     for c in &contacts {
         let hist = storage.list_remark_history(Some(&c.id)).unwrap();
@@ -261,5 +325,8 @@ fn engine_on_wechat_desktop_never_claims_unverified_writes() {
     assert_eq!(report.succeeded, 0);
     assert_eq!(report.failed, 0);
     assert_eq!(report.skipped, 2, "blocked items are not executed");
-    assert_eq!(storage.get_task(&perm_plan.id).unwrap().unwrap().status, TaskStatus::Failed);
+    assert_eq!(
+        storage.get_task(&perm_plan.id).unwrap().unwrap().status,
+        TaskStatus::Failed
+    );
 }

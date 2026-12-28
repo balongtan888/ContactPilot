@@ -8,8 +8,12 @@ use serde_json::json;
 
 use contactpilot::mcp::{jobj, McpError, McpStdioClient};
 use contactpilot::ocr::OcrEngine;
-use contactpilot::platform::wechat_desktop::{detect_scene, parse_detail, parse_list_entries, ScreenSource};
-use contactpilot::platform::windows::{elements_from_snapshot, WindowsMcpBackend, WindowsMcpScreen};
+use contactpilot::platform::wechat_desktop::{
+    detect_scene, parse_detail, parse_list_entries, ScreenSource,
+};
+use contactpilot::platform::windows::{
+    elements_from_snapshot, WindowsMcpBackend, WindowsMcpScreen,
+};
 
 const MOCK_BIN: &str = env!("CARGO_BIN_EXE_mock_windows_mcp");
 
@@ -21,15 +25,28 @@ fn mock_args(state: &std::path::Path) -> Vec<String> {
 fn stdio_client_lists_tools_against_mock_windows_mcp() {
     let dir = temp_dir("mcp_list");
     let state = dir.join("mcp_state.json");
-    let client = McpStdioClient::connect(MOCK_BIN, &mock_args(&state), Duration::from_secs(30)).unwrap();
+    let client =
+        McpStdioClient::connect(MOCK_BIN, &mock_args(&state), Duration::from_secs(30)).unwrap();
     assert!(client.is_connected());
 
     let tools = client.list_tools().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
     for expected in [
-        "Screenshot", "Snapshot", "Click", "Type", "Scroll", "Move", "Shortcut", "Wait", "WaitFor", "App",
+        "Screenshot",
+        "Snapshot",
+        "Click",
+        "Type",
+        "Scroll",
+        "Move",
+        "Shortcut",
+        "Wait",
+        "WaitFor",
+        "App",
     ] {
-        assert!(names.contains(&expected), "missing tool {expected} in {names:?}");
+        assert!(
+            names.contains(&expected),
+            "missing tool {expected} in {names:?}"
+        );
     }
     assert_eq!(names.len(), 10);
     let click = tools.iter().find(|t| t.name == "Click").unwrap();
@@ -62,8 +79,11 @@ fn snapshot_click_type_and_error_semantics_roundtrip() {
     )
     .unwrap();
 
-    let client = McpStdioClient::connect(MOCK_BIN, &mock_args(&state), Duration::from_secs(30)).unwrap();
-    let snapshot = client.call_tool("Snapshot", jobj(vec![("use_ui_tree", json!(true))])).unwrap();
+    let client =
+        McpStdioClient::connect(MOCK_BIN, &mock_args(&state), Duration::from_secs(30)).unwrap();
+    let snapshot = client
+        .call_tool("Snapshot", jobj(vec![("use_ui_tree", json!(true))]))
+        .unwrap();
     assert!(!snapshot.is_error);
     let snap_json = snapshot.json().unwrap();
     assert_eq!(snap_json["ok"], true);
@@ -75,7 +95,9 @@ fn snapshot_click_type_and_error_semantics_roundtrip() {
     assert!(elements[0].clickable);
     assert_eq!(elements[1].text.as_deref(), Some("张伟"));
 
-    let clicked = client.call_tool("Click", jobj(vec![("label", json!("通讯录"))])).unwrap();
+    let clicked = client
+        .call_tool("Click", jobj(vec![("label", json!("通讯录"))]))
+        .unwrap();
     assert!(!clicked.is_error);
     assert_eq!(clicked.json().unwrap()["tool"], "Click");
 
@@ -94,18 +116,29 @@ fn snapshot_click_type_and_error_semantics_roundtrip() {
     // Invalid arguments come back as a tool error result (error content block).
     let bad = client.call_tool("Click", json!({})).unwrap();
     assert!(bad.is_error);
-    assert!(bad.text.contains("requires `loc: [x, y]` or `label`"), "{}", bad.text);
+    assert!(
+        bad.text.contains("requires `loc: [x, y]` or `label`"),
+        "{}",
+        bad.text
+    );
     let err = bad.into_ok().unwrap_err();
-    assert!(matches!(err, McpError::ToolError { .. }), "unexpected error: {err}");
+    assert!(
+        matches!(err, McpError::ToolError { .. }),
+        "unexpected error: {err}"
+    );
 
     // Injected failure for Type: error result, consumed once.
     let mut st = read_json(&state);
     st["fail_next_type"] = json!(true);
     std::fs::write(&state, serde_json::to_string_pretty(&st).unwrap()).unwrap();
-    let failed = client.call_tool("Type", jobj(vec![("text", json!("x"))])).unwrap();
+    let failed = client
+        .call_tool("Type", jobj(vec![("text", json!("x"))]))
+        .unwrap();
     assert!(failed.is_error);
     assert!(failed.text.contains("mock injected failure"));
-    let ok_again = client.call_tool("Type", jobj(vec![("text", json!("x"))])).unwrap();
+    let ok_again = client
+        .call_tool("Type", jobj(vec![("text", json!("x"))]))
+        .unwrap();
     assert!(!ok_again.is_error);
 
     // Non-object arguments are rejected client-side before hitting the server.
@@ -114,7 +147,10 @@ fn snapshot_click_type_and_error_semantics_roundtrip() {
 
     let final_state = read_json(&state);
     let actions = final_state["actions"].as_array().unwrap();
-    let tools: Vec<&str> = actions.iter().map(|a| a["tool"].as_str().unwrap()).collect();
+    let tools: Vec<&str> = actions
+        .iter()
+        .map(|a| a["tool"].as_str().unwrap())
+        .collect();
     assert_eq!(
         tools,
         vec!["Snapshot", "Click", "Type", "Type:failed", "Type"],
@@ -148,13 +184,17 @@ fn windows_backend_helpers_drive_the_mock_server() {
     )
     .unwrap();
 
-    let mut backend = WindowsMcpBackend::connect(MOCK_BIN, &mock_args(&state), Duration::from_secs(30)).unwrap();
+    let mut backend =
+        WindowsMcpBackend::connect(MOCK_BIN, &mock_args(&state), Duration::from_secs(30)).unwrap();
     assert_eq!(backend.list_tools().unwrap().len(), 10);
 
     let shot = backend.screenshot().unwrap();
     assert!(shot.exists());
     let bytes = std::fs::read(&shot).unwrap();
-    assert!(bytes.starts_with(&[0x89, b'P', b'N', b'G']), "screenshot must be a real PNG file");
+    assert!(
+        bytes.starts_with(&[0x89, b'P', b'N', b'G']),
+        "screenshot must be a real PNG file"
+    );
 
     let snap = backend.snapshot(true).unwrap();
     assert_eq!(snap["windows"][0]["title"], "微信");
@@ -163,9 +203,21 @@ fn windows_backend_helpers_drive_the_mock_server() {
     backend.click_loc(120.5, 240.0).unwrap();
     let out = backend.click_with(10.0, 20.0, "right", 2).unwrap();
     assert!(!out.is_error);
-    backend.type_text("张伟-某公司-经理", &contactpilot::platform::windows::TypeOptions::at_label("备注", true)).unwrap();
-    backend.type_text("hello", &contactpilot::platform::windows::TypeOptions::default()).unwrap();
-    backend.scroll(Some((Some([100.0, 200.0]), None)), "vertical", "down", 3).unwrap();
+    backend
+        .type_text(
+            "张伟-某公司-经理",
+            &contactpilot::platform::windows::TypeOptions::at_label("备注", true),
+        )
+        .unwrap();
+    backend
+        .type_text(
+            "hello",
+            &contactpilot::platform::windows::TypeOptions::default(),
+        )
+        .unwrap();
+    backend
+        .scroll(Some((Some([100.0, 200.0]), None)), "vertical", "down", 3)
+        .unwrap();
     backend.move_mouse(1.0, 2.0).unwrap();
     backend.drag((1.0, 2.0), (30.0, 40.0), 0.2).unwrap();
     backend.shortcut("ctrl+f").unwrap();
@@ -177,32 +229,59 @@ fn windows_backend_helpers_drive_the_mock_server() {
 
     let st = read_json(&state);
     let actions = st["actions"].as_array().unwrap();
-    let tools: Vec<&str> = actions.iter().map(|a| a["tool"].as_str().unwrap()).collect();
+    let tools: Vec<&str> = actions
+        .iter()
+        .map(|a| a["tool"].as_str().unwrap())
+        .collect();
     assert_eq!(tools[0], "Screenshot");
     assert_eq!(tools[1], "Snapshot");
-    let click_label = actions.iter().find(|a| a["tool"] == "Click" && a["arguments"]["label"] == "通讯录").unwrap();
+    let click_label = actions
+        .iter()
+        .find(|a| a["tool"] == "Click" && a["arguments"]["label"] == "通讯录")
+        .unwrap();
     assert_eq!(click_label["arguments"]["label"], "通讯录");
-    let click_loc = actions.iter().find(|a| a["tool"] == "Click" && a["arguments"]["loc"].is_array()).unwrap();
+    let click_loc = actions
+        .iter()
+        .find(|a| a["tool"] == "Click" && a["arguments"]["loc"].is_array())
+        .unwrap();
     assert_eq!(click_loc["arguments"]["loc"], json!([120.5, 240.0]));
-    let right_click = actions.iter().find(|a| a["arguments"]["button"] == "right").unwrap();
+    let right_click = actions
+        .iter()
+        .find(|a| a["arguments"]["button"] == "right")
+        .unwrap();
     assert_eq!(right_click["arguments"]["clicks"], json!(2));
-    let typed = actions.iter().find(|a| a["tool"] == "Type" && a["arguments"]["label"] == "备注").unwrap();
+    let typed = actions
+        .iter()
+        .find(|a| a["tool"] == "Type" && a["arguments"]["label"] == "备注")
+        .unwrap();
     assert_eq!(typed["arguments"]["text"], "张伟-某公司-经理");
     assert_eq!(typed["arguments"]["clear"], json!(true));
-    let plain_type = actions.iter().find(|a| a["tool"] == "Type" && a["arguments"].get("label").is_none()).unwrap();
+    let plain_type = actions
+        .iter()
+        .find(|a| a["tool"] == "Type" && a["arguments"].get("label").is_none())
+        .unwrap();
     assert_eq!(plain_type["arguments"]["text"], "hello");
     let scroll = actions.iter().find(|a| a["tool"] == "Scroll").unwrap();
     assert_eq!(scroll["arguments"]["loc"], json!([100.0, 200.0]));
     assert_eq!(scroll["arguments"]["direction"], "down");
     assert_eq!(scroll["arguments"]["wheel_times"], json!(3));
-    let drag = actions.iter().find(|a| a["tool"] == "Move" && a["arguments"]["drag"] == true).unwrap();
+    let drag = actions
+        .iter()
+        .find(|a| a["tool"] == "Move" && a["arguments"]["drag"] == true)
+        .unwrap();
     assert_eq!(drag["arguments"]["from_loc"], json!([1.0, 2.0]));
     assert_eq!(drag["arguments"]["loc"], json!([30.0, 40.0]));
     let shortcut = actions.iter().find(|a| a["tool"] == "Shortcut").unwrap();
     assert_eq!(shortcut["arguments"]["shortcut"], "ctrl+f");
-    let app_switch = actions.iter().find(|a| a["tool"] == "App" && a["arguments"]["mode"] == "switch").unwrap();
+    let app_switch = actions
+        .iter()
+        .find(|a| a["tool"] == "App" && a["arguments"]["mode"] == "switch")
+        .unwrap();
     assert_eq!(app_switch["arguments"]["name"], "微信");
-    let app_launch = actions.iter().find(|a| a["tool"] == "App" && a["arguments"]["mode"] == "launch").unwrap();
+    let app_launch = actions
+        .iter()
+        .find(|a| a["tool"] == "App" && a["arguments"]["mode"] == "launch")
+        .unwrap();
     assert_eq!(app_launch["arguments"]["name"], "notepad");
     let _ = PathBuf::from(&shot);
 }
@@ -229,7 +308,8 @@ fn windows_mcp_screen_capture_feeds_wechat_desktop_parsers() {
         .unwrap(),
     )
     .unwrap();
-    let backend = WindowsMcpBackend::connect(MOCK_BIN, &mock_args(&state), Duration::from_secs(30)).unwrap();
+    let backend =
+        WindowsMcpBackend::connect(MOCK_BIN, &mock_args(&state), Duration::from_secs(30)).unwrap();
     let mut screen = WindowsMcpScreen::new(backend, "微信", "mock-1.0");
     assert_eq!(screen.app_name(), "微信");
     assert_eq!(screen.app_version(), "mock-1.0");
@@ -240,7 +320,10 @@ fn windows_mcp_screen_capture_feeds_wechat_desktop_parsers() {
         fn name(&self) -> &str {
             "stub"
         }
-        fn recognize(&mut self, _image_path: &std::path::Path) -> Result<contactpilot::ocr::OcrResult, contactpilot::ocr::OcrError> {
+        fn recognize(
+            &mut self,
+            _image_path: &std::path::Path,
+        ) -> Result<contactpilot::ocr::OcrResult, contactpilot::ocr::OcrError> {
             Ok(contactpilot::ocr::OcrResult {
                 lines: vec![contactpilot::ocr::OcrLine {
                     text: "备注：张伟-某公司-经理".to_string(),
@@ -258,17 +341,35 @@ fn windows_mcp_screen_capture_feeds_wechat_desktop_parsers() {
     assert_eq!(ctx.platform, "wechat_desktop");
     assert!(ctx.image_path.as_ref().unwrap().ends_with(".png"));
     assert_eq!(ctx.elements.len(), 4);
-    assert!(ctx.text_lines.contains(&"备注：张伟-某公司-经理".to_string()), "OCR lines kept");
-    assert!(ctx.text_lines.contains(&"张伟".to_string()), "UI element labels merged");
+    assert!(
+        ctx.text_lines
+            .contains(&"备注：张伟-某公司-经理".to_string()),
+        "OCR lines kept"
+    );
+    assert!(
+        ctx.text_lines.contains(&"张伟".to_string()),
+        "UI element labels merged"
+    );
     assert!(ctx.text_lines.contains(&"通讯录".to_string()));
     assert_eq!(screen.last_snapshot()["windows"][0]["app"], "微信");
 
     // WeChat desktop parsers consume the captured context.
-    assert_eq!(detect_scene(&ctx), "contact_detail", "a 备注 detail line means we are on the detail screen");
+    assert_eq!(
+        detect_scene(&ctx),
+        "contact_detail",
+        "a 备注 detail line means we are on the detail screen"
+    );
     let entries = parse_list_entries(&ctx);
     let labels: Vec<&str> = entries.iter().map(|e| e.label.as_str()).collect();
-    assert_eq!(labels, vec!["张伟", "李娜"], "list rows come from UIA snapshot elements");
-    assert_eq!(entries[0].channel, contactpilot::platform::ObservationChannel::Uia);
+    assert_eq!(
+        labels,
+        vec!["张伟", "李娜"],
+        "list rows come from UIA snapshot elements"
+    );
+    assert_eq!(
+        entries[0].channel,
+        contactpilot::platform::ObservationChannel::Uia
+    );
     let detail = parse_detail(&ctx).expect("detail profile");
     assert_eq!(detail.remark.value.as_deref(), Some("张伟-某公司-经理"));
     assert_eq!(detail.field_value("name"), Some("张伟"));

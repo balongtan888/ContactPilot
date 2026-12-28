@@ -49,7 +49,10 @@ impl UiNode {
     }
 
     pub fn center(&self) -> [i32; 2] {
-        [(self.bounds[0] + self.bounds[2]) / 2, (self.bounds[1] + self.bounds[3]) / 2]
+        [
+            (self.bounds[0] + self.bounds[2]) / 2,
+            (self.bounds[1] + self.bounds[3]) / 2,
+        ]
     }
 }
 
@@ -131,7 +134,9 @@ impl AdbClient {
     pub fn screencap(&self, out_path: &Path) -> Result<PathBuf, PlatformError> {
         let bytes = self.run_raw(&["exec-out", "screencap", "-p"])?;
         if bytes.is_empty() {
-            return Err(PlatformError::Message("adb screencap returned no data".into()));
+            return Err(PlatformError::Message(
+                "adb screencap returned no data".into(),
+            ));
         }
         if let Some(parent) = out_path.parent() {
             if !parent.as_os_str().is_empty() {
@@ -147,7 +152,10 @@ impl AdbClient {
         let remote = "/sdcard/contactpilot_ui.xml";
         let dump_out = self.run_text(&["shell", "uiautomator", "dump", remote])?;
         if dump_out.contains("ERROR") || dump_out.contains("Exception") {
-            return Err(PlatformError::Message(format!("uiautomator dump failed: {}", dump_out.trim())));
+            return Err(PlatformError::Message(format!(
+                "uiautomator dump failed: {}",
+                dump_out.trim()
+            )));
         }
         let xml = self.run_text(&["exec-out", "cat", remote])?;
         if !xml.trim_start().starts_with("<?xml") && !xml.trim_start().starts_with("<hierarchy") {
@@ -164,7 +172,14 @@ impl AdbClient {
         Ok(())
     }
 
-    pub fn swipe(&self, x1: i32, y1: i32, x2: i32, y2: i32, duration_ms: u32) -> Result<(), PlatformError> {
+    pub fn swipe(
+        &self,
+        x1: i32,
+        y1: i32,
+        x2: i32,
+        y2: i32,
+        duration_ms: u32,
+    ) -> Result<(), PlatformError> {
         self.run_raw(&[
             "shell",
             "input",
@@ -199,7 +214,8 @@ impl AdbClient {
 
 /// Parse a UIAutomator XML dump into a flat list of nodes.
 pub fn parse_ui_xml(xml: &str) -> Result<Vec<UiNode>, PlatformError> {
-    let doc = Document::parse(xml).map_err(|e| PlatformError::Message(format!("invalid uiautomator xml: {e}")))?;
+    let doc = Document::parse(xml)
+        .map_err(|e| PlatformError::Message(format!("invalid uiautomator xml: {e}")))?;
     let mut nodes = Vec::new();
     for node in doc.descendants().filter(|n| n.has_tag_name("node")) {
         let attr = |name: &str| node.attribute(name).unwrap_or("").to_string();

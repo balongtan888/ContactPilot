@@ -34,8 +34,15 @@ fn run_ok(cmd: &mut Command) -> String {
 
 fn run_fail(cmd: &mut Command) -> (String, String) {
     let out = cmd.output().expect("spawn contactpilot");
-    assert!(!out.status.success(), "command unexpectedly succeeded:\n{}", String::from_utf8_lossy(&out.stdout));
-    (String::from_utf8_lossy(&out.stdout).to_string(), String::from_utf8_lossy(&out.stderr).to_string())
+    assert!(
+        !out.status.success(),
+        "command unexpectedly succeeded:\n{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    (
+        String::from_utf8_lossy(&out.stdout).to_string(),
+        String::from_utf8_lossy(&out.stderr).to_string(),
+    )
 }
 
 fn parse_json(text: &str) -> Value {
@@ -48,7 +55,10 @@ fn cli_full_simulated_workflow_with_approval_gate() {
 
     // 1. seed-sim writes the demo state file.
     let out = run_ok(cli(&dir).args(["seed-sim"]));
-    assert!(out.contains("8 个演示联系人") && out.contains("非真实微信"), "{out}");
+    assert!(
+        out.contains("8 个演示联系人") && out.contains("非真实微信"),
+        "{out}"
+    );
     let state = read_json(&dir.join("sim.json"));
     assert_eq!(state["contacts"].as_array().unwrap().len(), 8);
 
@@ -60,7 +70,12 @@ fn cli_full_simulated_workflow_with_approval_gate() {
     let out = run_ok(cli(&dir).args(["contacts", "--json"]));
     let rows = parse_json(&out);
     assert_eq!(rows.as_array().unwrap().len(), 8);
-    let zhang = rows.as_array().unwrap().iter().find(|c| c["name"] == "张伟").expect("张伟 in list");
+    let zhang = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "张伟")
+        .expect("张伟 in list");
     assert_eq!(zhang["company"], "重庆某某机器人科技有限公司");
     assert_eq!(zhang["remark"], Value::Null);
 
@@ -79,7 +94,11 @@ fn cli_full_simulated_workflow_with_approval_gate() {
     assert!(plan["preview_id"].is_string());
     // Platform untouched so far.
     let state = read_json(&dir.join("sim.json"));
-    assert!(!state["actions"].as_array().unwrap().iter().any(|a| a["action"] == "set_remark"));
+    assert!(!state["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|a| a["action"] == "set_remark"));
 
     // 6. preview shows pending/skip counts
     let out = run_ok(cli(&dir).args(["preview", &plan_id, "--json"]));
@@ -90,7 +109,10 @@ fn cli_full_simulated_workflow_with_approval_gate() {
 
     // 7. execute before approve is refused (non-zero exit, clear message)
     let (_, stderr) = run_fail(cli(&dir).args(["execute", &plan_id]));
-    assert!(stderr.contains("只有已批准") || stderr.contains("Previewed"), "stderr: {stderr}");
+    assert!(
+        stderr.contains("只有已批准") || stderr.contains("Previewed"),
+        "stderr: {stderr}"
+    );
 
     // 8. approve → execute
     let out = run_ok(cli(&dir).args(["approve", &plan_id, "--by", "tester", "--json"]));
@@ -114,8 +136,19 @@ fn cli_full_simulated_workflow_with_approval_gate() {
         .iter()
         .find(|c| c["id"] == "wx_zhangwei")
         .unwrap();
-    assert_eq!(zhang_sim["remark"], "张伟-重庆某某机器人科技有限公司-采购经理");
-    assert_eq!(state["actions"].as_array().unwrap().iter().filter(|a| a["action"] == "set_remark").count(), 4);
+    assert_eq!(
+        zhang_sim["remark"],
+        "张伟-重庆某某机器人科技有限公司-采购经理"
+    );
+    assert_eq!(
+        state["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|a| a["action"] == "set_remark")
+            .count(),
+        4
+    );
 
     // 10. contact detail via show shows verified remark + history
     let out = run_ok(cli(&dir).args(["contacts", "--search", "张伟", "--json"]));
@@ -124,7 +157,10 @@ fn cli_full_simulated_workflow_with_approval_gate() {
     let zhang_id = rows[0]["id"].as_str().unwrap().to_string();
     let out = run_ok(cli(&dir).args(["show", &zhang_id, "--json"]));
     let detail = parse_json(&out);
-    assert_eq!(detail["contact"]["remark"]["value"], "张伟-重庆某某机器人科技有限公司-采购经理");
+    assert_eq!(
+        detail["contact"]["remark"]["value"],
+        "张伟-重庆某某机器人科技有限公司-采购经理"
+    );
     assert_eq!(detail["contact"]["remark"]["verified"], true);
     assert_eq!(detail["remark_history"].as_array().unwrap().len(), 1);
     assert_eq!(detail["remark_history"][0]["status"], "applied");
@@ -132,12 +168,25 @@ fn cli_full_simulated_workflow_with_approval_gate() {
     // 11. tasks / audit / status
     let out = run_ok(cli(&dir).args(["tasks", "--json"]));
     let tasks = parse_json(&out);
-    let done = tasks.as_array().unwrap().iter().find(|t| t["id"] == plan_id.as_str()).unwrap();
+    let done = tasks
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == plan_id.as_str())
+        .unwrap();
     assert_eq!(done["status"], "completed");
     let out = run_ok(cli(&dir).args(["audit", "--json"]));
     let audit = parse_json(&out);
-    let actions: Vec<&str> = audit.as_array().unwrap().iter().map(|a| a["action"].as_str().unwrap()).collect();
-    assert!(actions.contains(&"task.approved") && actions.contains(&"task.executed"), "{actions:?}");
+    let actions: Vec<&str> = audit
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["action"].as_str().unwrap())
+        .collect();
+    assert!(
+        actions.contains(&"task.approved") && actions.contains(&"task.executed"),
+        "{actions:?}"
+    );
     let out = run_ok(cli(&dir).args(["status", "--json"]));
     let status = parse_json(&out);
     assert_eq!(status["platform"], "wechat_sim");
@@ -153,17 +202,32 @@ fn cli_run_requires_yes_and_then_executes_permission_task() {
 
     // without --yes: preview only, no write
     let out = run_ok(cli(&dir).args(["run", "为指定类别好友开启消息免打扰"]));
-    assert!(out.contains("操作预览") && out.contains("未执行") && out.contains("approve"), "{out}");
+    assert!(
+        out.contains("操作预览") && out.contains("未执行") && out.contains("approve"),
+        "{out}"
+    );
     let state = read_json(&dir.join("sim.json"));
     assert!(state["contacts"]
         .as_array()
         .unwrap()
         .iter()
-        .all(|c| c["permissions"].as_object().map(|m| m.is_empty()).unwrap_or(true)));
+        .all(|c| c["permissions"]
+            .as_object()
+            .map(|m| m.is_empty())
+            .unwrap_or(true)));
 
     // with --yes: approve + execute in one go, then verified
-    let out = run_ok(cli(&dir).args(["run", "为指定类别好友开启消息免打扰", "--yes", "--by", "tester"]));
-    assert!(out.contains("执行报告") && out.contains("回读验证通过 8"), "{out}");
+    let out = run_ok(cli(&dir).args([
+        "run",
+        "为指定类别好友开启消息免打扰",
+        "--yes",
+        "--by",
+        "tester",
+    ]));
+    assert!(
+        out.contains("执行报告") && out.contains("回读验证通过 8"),
+        "{out}"
+    );
     let state = read_json(&dir.join("sim.json"));
     assert!(state["contacts"]
         .as_array()
@@ -188,21 +252,39 @@ fn cli_reject_backup_export_permissions_and_synth_smoke() {
     let out = run_ok(cli(&dir).args(["reject", &plan_id, "--by", "tester", "--json"]));
     assert_eq!(parse_json(&out)["status"], "rejected");
     let (_, stderr) = run_fail(cli(&dir).args(["execute", &plan_id]));
-    assert!(stderr.contains("Rejected") || stderr.contains("只有已批准"), "stderr: {stderr}");
+    assert!(
+        stderr.contains("Rejected") || stderr.contains("只有已批准"),
+        "stderr: {stderr}"
+    );
 
     // init --json lists capabilities (all simulated-supported)
     let out = run_ok(cli(&dir).args(["init", "--json"]));
     let init = parse_json(&out);
     assert_eq!(init["platform"], "wechat_sim");
     assert_eq!(init["capabilities"].as_array().unwrap().len(), 6);
-    assert!(init["capabilities"].as_array().unwrap().iter().all(|c| c["status"] == "supported"));
+    assert!(init["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|c| c["status"] == "supported"));
 
     // permission-set (manual registration is audited but defaults stay untouched for sim)
-    let out = run_ok(cli(&dir).args(["permission-set", "消息免打扰", "unknown", "--evidence", "测试登记"]));
+    let out = run_ok(cli(&dir).args([
+        "permission-set",
+        "消息免打扰",
+        "unknown",
+        "--evidence",
+        "测试登记",
+    ]));
     assert!(out.contains("消息免打扰"), "{out}");
     let out = run_ok(cli(&dir).args(["permissions", "--json"]));
     let caps = parse_json(&out);
-    let mute = caps.as_array().unwrap().iter().find(|c| c["kind"] == "消息免打扰").unwrap();
+    let mute = caps
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["kind"] == "消息免打扰")
+        .unwrap();
     // UNKNOWN must never overwrite an already verified SUPPORTED capability.
     assert_eq!(mute["status"], "supported", "{mute}");
 
@@ -223,9 +305,20 @@ fn cli_reject_backup_export_permissions_and_synth_smoke() {
 
     // synth-page generates a synthetic PNG (non-real screenshot)
     let png = dir.join("synth.png");
-    let out = run_ok(cli(&dir).args(["synth-page", png.to_str().unwrap(), "--title", "通讯录", "--line", "张伟", "--line", "李娜"]));
+    let out = run_ok(cli(&dir).args([
+        "synth-page",
+        png.to_str().unwrap(),
+        "--title",
+        "通讯录",
+        "--line",
+        "张伟",
+        "--line",
+        "李娜",
+    ]));
     assert!(out.contains("合成页面") && png.exists(), "{out}");
-    assert!(std::fs::read(&png).unwrap().starts_with(&[0x89, b'P', b'N', b'G']));
+    assert!(std::fs::read(&png)
+        .unwrap()
+        .starts_with(&[0x89, b'P', b'N', b'G']));
 
     // restore round-trip (backup restored into existing db keeps contacts)
     run_ok(cli(&dir).args(["restore", backup.to_str().unwrap()]));
@@ -242,5 +335,9 @@ fn cli_demo_without_yes_is_preview_only() {
     assert!(out.contains("操作预览"), "{out}");
     assert!(out.contains("演示结束"), "{out}");
     let state = read_json(&dir.join("sim.json"));
-    assert!(!state["actions"].as_array().unwrap().iter().any(|a| a["action"] == "set_remark"));
+    assert!(!state["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|a| a["action"] == "set_remark"));
 }

@@ -22,8 +22,9 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData, Implementation,
-    ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData,
+    Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
+    Tool,
 };
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ServerHandler, ServiceExt};
@@ -229,14 +230,21 @@ impl MockWindowsMcp {
             self.save_state(&state);
             let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
             let mut result = CallToolResult::success(vec![
-                ContentBlock::text(json!({"ok": true, "format": "png", "bytes": png_bytes.len()}).to_string()),
+                ContentBlock::text(
+                    json!({"ok": true, "format": "png", "bytes": png_bytes.len()}).to_string(),
+                ),
                 ContentBlock::image(b64, "image/png"),
             ]);
             result.structured_content = Some(json!({"ok": true, "bytes": png_bytes.len()}));
             return result;
         }
 
-        if tool == "Type" && state.get("fail_next_type").and_then(|v| v.as_bool()).unwrap_or(false) {
+        if tool == "Type"
+            && state
+                .get("fail_next_type")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+        {
             state["fail_next_type"] = json!(false);
             record_action(&mut state, "Type:failed", &args);
             self.save_state(&state);
@@ -281,7 +289,8 @@ fn validate(tool: &str, args: &Map<String, Value>) -> Option<String> {
             .unwrap_or(false)
     };
     let has_target = |args: &Map<String, Value>| {
-        args.get("loc").map(is_loc).unwrap_or(false) || args.get("label").and_then(|v| v.as_str()).is_some()
+        args.get("loc").map(is_loc).unwrap_or(false)
+            || args.get("label").and_then(|v| v.as_str()).is_some()
     };
     match tool {
         "Click" => {

@@ -20,7 +20,8 @@ pub struct Settings {
 
 impl Settings {
     pub fn from_env() -> Self {
-        let db_path = env::var("CONTACTPILOT_DB_PATH").unwrap_or_else(|_| "./contactpilot.db".to_string());
+        let db_path =
+            env::var("CONTACTPILOT_DB_PATH").unwrap_or_else(|_| "./contactpilot.db".to_string());
         let db_url = env::var("CONTACTPILOT_DB_URL")
             .ok()
             .filter(|v| !v.trim().is_empty())
@@ -43,15 +44,27 @@ impl Settings {
             .unwrap_or_else(|_| PathBuf::from("./contactpilot.sim.json"));
         Self {
             db_url,
-            llm_base_url: env::var("CONTACTPILOT_LLM_BASE_URL").unwrap_or_default().trim().to_string(),
-            llm_api_key: env::var("CONTACTPILOT_LLM_API_KEY").unwrap_or_default().trim().to_string(),
-            llm_model: env::var("CONTACTPILOT_LLM_MODEL").unwrap_or_default().trim().to_string(),
+            llm_base_url: env::var("CONTACTPILOT_LLM_BASE_URL")
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+            llm_api_key: env::var("CONTACTPILOT_LLM_API_KEY")
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+            llm_model: env::var("CONTACTPILOT_LLM_MODEL")
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
             llm_timeout_secs: env::var("CONTACTPILOT_LLM_TIMEOUT")
                 .ok()
                 .and_then(|v| v.parse::<f64>().ok())
                 .unwrap_or(60.0),
             max_retries,
-            windows_mcp_command: env::var("CONTACTPILOT_WINDOWS_MCP_CMD").unwrap_or_default().trim().to_string(),
+            windows_mcp_command: env::var("CONTACTPILOT_WINDOWS_MCP_CMD")
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
             windows_mcp_args,
             models_dir,
             sim_state_path,

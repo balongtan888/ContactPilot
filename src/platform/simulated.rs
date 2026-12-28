@@ -10,9 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::extract::{extract_from_text, is_likely_person_name};
-use crate::models::{
-    CapabilityStatus, ContactField, ContactProfile, PermissionKind, SourceType,
-};
+use crate::models::{CapabilityStatus, ContactField, ContactProfile, PermissionKind, SourceType};
 use crate::ocr::OcrEngine;
 use crate::platform::{PlatformAdapter, PlatformError};
 
@@ -184,7 +182,9 @@ impl SimulatedPlatform {
     }
 
     fn record(&mut self, action: &str, detail: Value) {
-        self.state.actions.push(json!({"action": action, "detail": detail}));
+        self.state
+            .actions
+            .push(json!({"action": action, "detail": detail}));
     }
 
     fn fail_injected(&mut self, key: &str) -> bool {
@@ -285,17 +285,28 @@ impl PlatformAdapter for SimulatedPlatform {
         &self.state.app_version
     }
 
-    fn scan_contacts(&mut self, _ocr: &mut dyn OcrEngine) -> Result<Vec<ContactProfile>, PlatformError> {
+    fn scan_contacts(
+        &mut self,
+        _ocr: &mut dyn OcrEngine,
+    ) -> Result<Vec<ContactProfile>, PlatformError> {
         self.record(
             "scan_contacts",
             json!({"count": self.state.contacts.len(), "source": "simulated platform state"}),
         );
-        let profiles: Vec<ContactProfile> = self.state.contacts.iter().map(|c| self.profile_from(c)).collect();
+        let profiles: Vec<ContactProfile> = self
+            .state
+            .contacts
+            .iter()
+            .map(|c| self.profile_from(c))
+            .collect();
         self.save()?;
         Ok(profiles)
     }
 
-    fn refresh_contact(&mut self, platform_key: &str) -> Result<Option<ContactProfile>, PlatformError> {
+    fn refresh_contact(
+        &mut self,
+        platform_key: &str,
+    ) -> Result<Option<ContactProfile>, PlatformError> {
         Ok(self.sim_contact(platform_key).map(|c| self.profile_from(c)))
     }
 
@@ -321,16 +332,26 @@ impl PlatformAdapter for SimulatedPlatform {
                 contact.remark = Some(new_remark.to_string());
             }
         }
-        self.record("set_remark", json!({"id": platform_key, "remark": new_remark}));
+        self.record(
+            "set_remark",
+            json!({"id": platform_key, "remark": new_remark}),
+        );
         self.save()?;
         Ok(())
     }
 
     fn read_remark(&mut self, platform_key: &str) -> Result<Option<String>, PlatformError> {
-        Ok(self.sim_contact(platform_key).and_then(|c| c.remark.clone()))
+        Ok(self
+            .sim_contact(platform_key)
+            .and_then(|c| c.remark.clone()))
     }
 
-    fn set_permission(&mut self, platform_key: &str, kind: PermissionKind, enabled: bool) -> Result<(), PlatformError> {
+    fn set_permission(
+        &mut self,
+        platform_key: &str,
+        kind: PermissionKind,
+        enabled: bool,
+    ) -> Result<(), PlatformError> {
         if self.sim_contact(platform_key).is_none() {
             return Err(PlatformError::Message(format!(
                 "simulated contact `{platform_key}` not found"
@@ -349,7 +370,9 @@ impl PlatformAdapter for SimulatedPlatform {
         }
         for contact in &mut self.state.contacts {
             if contact.id == platform_key {
-                contact.permissions.insert(kind.label().to_string(), enabled);
+                contact
+                    .permissions
+                    .insert(kind.label().to_string(), enabled);
             }
         }
         self.record(
@@ -360,7 +383,11 @@ impl PlatformAdapter for SimulatedPlatform {
         Ok(())
     }
 
-    fn read_permission(&mut self, platform_key: &str, kind: PermissionKind) -> Result<Option<bool>, PlatformError> {
+    fn read_permission(
+        &mut self,
+        platform_key: &str,
+        kind: PermissionKind,
+    ) -> Result<Option<bool>, PlatformError> {
         Ok(self
             .sim_contact(platform_key)
             .map(|c| c.permissions.get(kind.label()).copied().unwrap_or(false)))

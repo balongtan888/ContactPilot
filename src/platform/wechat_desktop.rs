@@ -9,17 +9,27 @@
 use std::collections::BTreeMap;
 
 use crate::extract::{extract_from_text, extract_name_candidate, is_likely_person_name};
-use crate::models::{
-    CapabilityStatus, ContactField, ContactProfile, PermissionKind, SourceType,
-};
+use crate::models::{CapabilityStatus, ContactField, ContactProfile, PermissionKind, SourceType};
 use crate::ocr::OcrEngine;
 use crate::platform::{
-    profile_from_observed_text, ObservationChannel, PlatformAdapter, PlatformError, ScreenContext, UiElement,
+    profile_from_observed_text, ObservationChannel, PlatformAdapter, PlatformError, ScreenContext,
+    UiElement,
 };
 
 pub const PLATFORM: &str = "wechat_desktop";
 
-const LIST_CHROME: [&str; 10] = ["通讯录", "新的朋友", "仅聊天的朋友", "群聊", "标签", "公众号", "搜索", "联系人", "微信", "服务号"];
+const LIST_CHROME: [&str; 10] = [
+    "通讯录",
+    "新的朋友",
+    "仅聊天的朋友",
+    "群聊",
+    "标签",
+    "公众号",
+    "搜索",
+    "联系人",
+    "微信",
+    "服务号",
+];
 
 /// Where a [`ScreenContext`] comes from. Real Windows uses
 /// [`crate::platform::windows::WindowsMcpScreen`]; tests can plug a stub.
@@ -54,15 +64,14 @@ pub fn detect_scene(context: &ScreenContext) -> &'static str {
             return "contact_detail";
         }
     }
-    let has_remark = context.text_lines.iter().any(|l| l.contains("备注") || l.contains("朋友权限") || l.contains("微信号"));
+    let has_remark = context
+        .text_lines
+        .iter()
+        .any(|l| l.contains("备注") || l.contains("朋友权限") || l.contains("微信号"));
     if has_remark {
         return "contact_detail";
     }
-    if context
-        .elements
-        .iter()
-        .any(|e| is_contact_row(e))
-    {
+    if context.elements.iter().any(is_contact_row) {
         return "contact_list";
     }
     if context.text_lines.iter().any(|l| l.contains("通讯录")) {
@@ -74,7 +83,10 @@ pub fn detect_scene(context: &ScreenContext) -> &'static str {
 fn is_contact_row(element: &UiElement) -> bool {
     let role = element.role.to_lowercase();
     let id = element.id.to_lowercase();
-    let row_role = matches!(role.as_str(), "listitem" | "list_item" | "cell" | "treeitem");
+    let row_role = matches!(
+        role.as_str(),
+        "listitem" | "list_item" | "cell" | "treeitem"
+    );
     let row_id = id.contains("contact") || id.contains("session_item") || id.contains("friend");
     (row_role || row_id) && !element.label.trim().is_empty() && element.clickable
 }
@@ -101,17 +113,19 @@ pub fn parse_list_entries(context: &ScreenContext) -> Vec<ListEntry> {
             if label.is_empty() || label.chars().count() > 24 {
                 continue;
             }
-            if LIST_CHROME.iter().any(|c| label == *c) || label.contains("搜索") || label.contains('：') || label.contains(':') {
+            if LIST_CHROME.contains(&label)
+                || label.contains("搜索")
+                || label.contains('：')
+                || label.contains(':')
+            {
                 continue;
             }
-            if is_likely_person_name(label) {
-                if !entries.iter().any(|e| e.key == label) {
-                    entries.push(ListEntry {
-                        key: label.to_string(),
-                        label: label.to_string(),
-                        channel: ObservationChannel::Ocr,
-                    });
-                }
+            if is_likely_person_name(label) && !entries.iter().any(|e| e.key == label) {
+                entries.push(ListEntry {
+                    key: label.to_string(),
+                    label: label.to_string(),
+                    channel: ObservationChannel::Ocr,
+                });
             }
         }
     }
@@ -139,7 +153,11 @@ pub fn parse_detail(context: &ScreenContext) -> Option<ContactProfile> {
         .title
         .as_ref()
         .and_then(|t| {
-            let head = t.split(['-', '—', '|', '｜', '（', '(']).next().unwrap_or("").trim();
+            let head = t
+                .split(['-', '—', '|', '｜', '（', '('])
+                .next()
+                .unwrap_or("")
+                .trim();
             if is_likely_person_name(head) {
                 Some(head.to_string())
             } else {
@@ -161,7 +179,14 @@ pub fn parse_detail(context: &ScreenContext) -> Option<ContactProfile> {
         "wechat_desktop contact detail (OCR lines)",
     );
     // Make sure the name from the detail title wins over heuristic extraction.
-    let _ = profile.set_observed("name", &name, SourceType::Ocr, "wechat_desktop detail title", Some(&name), 0.85);
+    let _ = profile.set_observed(
+        "name",
+        &name,
+        SourceType::Ocr,
+        "wechat_desktop detail title",
+        Some(&name),
+        0.85,
+    );
     Some(profile)
 }
 
@@ -211,7 +236,7 @@ impl WeChatDesktop {
                         PLATFORM,
                         &entry.key,
                         &entry.label,
-                        &[entry.label.clone()],
+                        std::slice::from_ref(&entry.label),
                         entry.channel,
                         "wechat_desktop contact list observation",
                     )
@@ -224,7 +249,9 @@ impl WeChatDesktop {
 
     /// Group OCR text lines of the current context into a field map (helper used
     /// by tests and diagnostics; never verified by itself).
-    pub fn extracted_fields(context: &ScreenContext) -> BTreeMap<String, crate::extract::ExtractedField> {
+    pub fn extracted_fields(
+        context: &ScreenContext,
+    ) -> BTreeMap<String, crate::extract::ExtractedField> {
         extract_from_text(&context.text_lines.join("\n"))
     }
 
@@ -245,12 +272,18 @@ impl PlatformAdapter for WeChatDesktop {
         &self.app_version
     }
 
-    fn scan_contacts(&mut self, ocr: &mut dyn OcrEngine) -> Result<Vec<ContactProfile>, PlatformError> {
+    fn scan_contacts(
+        &mut self,
+        ocr: &mut dyn OcrEngine,
+    ) -> Result<Vec<ContactProfile>, PlatformError> {
         let context = self.observe(ocr)?;
         Ok(Self::profiles_from_context(&context))
     }
 
-    fn refresh_contact(&mut self, platform_key: &str) -> Result<Option<ContactProfile>, PlatformError> {
+    fn refresh_contact(
+        &mut self,
+        platform_key: &str,
+    ) -> Result<Option<ContactProfile>, PlatformError> {
         let context = self.observe(&mut crate::ocr::UnavailableOcrEngine)?;
         Ok(Self::profiles_from_context(&context)
             .into_iter()
@@ -264,16 +297,27 @@ impl PlatformAdapter for WeChatDesktop {
     fn read_remark(&mut self, platform_key: &str) -> Result<Option<String>, PlatformError> {
         let context = self.observe(&mut crate::ocr::UnavailableOcrEngine)?;
         match parse_detail(&context) {
-            Some(profile) if profile.platform_key == platform_key => Ok(profile.remark.value.clone()),
+            Some(profile) if profile.platform_key == platform_key => {
+                Ok(profile.remark.value.clone())
+            }
             _ => Ok(None),
         }
     }
 
-    fn set_permission(&mut self, _platform_key: &str, _kind: PermissionKind, _enabled: bool) -> Result<(), PlatformError> {
+    fn set_permission(
+        &mut self,
+        _platform_key: &str,
+        _kind: PermissionKind,
+        _enabled: bool,
+    ) -> Result<(), PlatformError> {
         Err(self.guard("设置好友权限"))
     }
 
-    fn read_permission(&mut self, _platform_key: &str, _kind: PermissionKind) -> Result<Option<bool>, PlatformError> {
+    fn read_permission(
+        &mut self,
+        _platform_key: &str,
+        _kind: PermissionKind,
+    ) -> Result<Option<bool>, PlatformError> {
         Err(PlatformError::NotImplemented(
             "WeChatDesktop 未实现权限状态读取（需要真实客户端上的 UI 验证）".into(),
         ))
@@ -285,6 +329,9 @@ impl PlatformAdapter for WeChatDesktop {
 }
 
 /// Field observed in a detail pane is verified OCR text.
-pub fn observed_field(value: &str, detail: &str) -> Result<ContactField, crate::models::ModelError> {
+pub fn observed_field(
+    value: &str,
+    detail: &str,
+) -> Result<ContactField, crate::models::ModelError> {
     ContactField::observed(value, SourceType::Ocr, detail, Some(value), 0.85)
 }

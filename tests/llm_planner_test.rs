@@ -69,7 +69,9 @@ fn spawn_fake_llm(responses: Vec<(u16, String)>) -> FakeLlm {
                 .lines()
                 .find_map(|l| {
                     let lower = l.to_lowercase();
-                    lower.strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0))
+                    lower
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse().unwrap_or(0))
                 })
                 .unwrap_or(0);
             while buf.len() < head_end + content_length {
@@ -81,13 +83,24 @@ fn spawn_fake_llm(responses: Vec<(u16, String)>) -> FakeLlm {
             }
             let body_bytes = &buf[head_end..buf.len().min(head_end + content_length)];
             let body: Value = serde_json::from_slice(body_bytes).unwrap_or(Value::Null);
-            let path = head.lines().next().unwrap_or("").split_whitespace().nth(1).unwrap_or("").to_string();
+            let path = head
+                .lines()
+                .next()
+                .unwrap_or("")
+                .split_whitespace()
+                .nth(1)
+                .unwrap_or("")
+                .to_string();
             let auth = head
                 .lines()
                 .find_map(|l| {
                     let lower = l.to_lowercase();
                     if lower.starts_with("authorization:") {
-                        Some(l.split_once(':').map(|(_, v)| v.trim().to_string()).unwrap_or_default())
+                        Some(
+                            l.split_once(':')
+                                .map(|(_, v)| v.trim().to_string())
+                                .unwrap_or_default(),
+                        )
                     } else {
                         None
                     }
@@ -114,7 +127,11 @@ fn spawn_fake_llm(responses: Vec<(u16, String)>) -> FakeLlm {
             } else {
                 json!({"error": {"message": content}}).to_string()
             };
-            let reason = if status == 200 { "OK" } else { "Internal Server Error" };
+            let reason = if status == 200 {
+                "OK"
+            } else {
+                "Internal Server Error"
+            };
             let head = format!(
                 "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 response_body.len()
@@ -157,7 +174,10 @@ fn llm_fallback_interprets_instruction_and_calls_openai_contract() {
     assert_eq!(requests[0].auth, "Bearer sk-test");
     assert_eq!(requests[0].body["model"], "test-model");
     assert_eq!(requests[0].body["response_format"]["type"], "json_object");
-    assert_eq!(requests[0].body["messages"][1]["content"], "把和华为做生意的几位标成重点客户");
+    assert_eq!(
+        requests[0].body["messages"][1]["content"],
+        "把和华为做生意的几位标成重点客户"
+    );
 }
 
 #[test]
@@ -210,7 +230,11 @@ fn llm_draft_is_post_processed_by_planner() {
 
     let plan = planner.plan("把机器人圈子里的人捯饬一下");
     assert_eq!(plan.intent, TaskIntent::BatchTag);
-    assert_eq!(plan.params["tags"], json!(["机器人"]), "alias resolved and deduplicated");
+    assert_eq!(
+        plan.params["tags"],
+        json!(["机器人"]),
+        "alias resolved and deduplicated"
+    );
     assert_eq!(plan.filters, json!({}));
 }
 
@@ -218,7 +242,10 @@ fn llm_draft_is_post_processed_by_planner() {
 fn llm_failures_degrade_gracefully_to_unknown() {
     // 1. LLM answers `unknown`.
     let fake = spawn_fake_llm(vec![
-        (200, json!({"intent": "unknown", "summary": "看不懂"}).to_string()),
+        (
+            200,
+            json!({"intent": "unknown", "summary": "看不懂"}).to_string(),
+        ),
         // 2. HTTP error.
         (500, "upstream exploded".to_string()),
         // 3. Non-JSON content.
@@ -231,7 +258,11 @@ fn llm_failures_degrade_gracefully_to_unknown() {
     let plan = planner.plan("随便整点啥");
     assert_eq!(plan.intent, TaskIntent::Unknown);
     assert_eq!(plan.planner, "rule");
-    assert!(plan.summary.contains("未能给出有效意图"), "{}", plan.summary);
+    assert!(
+        plan.summary.contains("未能给出有效意图"),
+        "{}",
+        plan.summary
+    );
 
     let plan = planner.plan("随便整点啥");
     assert_eq!(plan.intent, TaskIntent::Unknown);
@@ -275,14 +306,22 @@ fn llm_suggest_tags_and_extract_fields_are_candidates_only() {
 
     let suggestions = llm.suggest_tags(&profile, &names).unwrap();
     let tags: Vec<&str> = suggestions.iter().map(|s| s.tag.as_str()).collect();
-    assert_eq!(tags, vec!["机器人", "客户"], "unknown tags from the LLM are dropped");
+    assert_eq!(
+        tags,
+        vec!["机器人", "客户"],
+        "unknown tags from the LLM are dropped"
+    );
     assert!((suggestions[0].confidence - 0.93).abs() < 1e-6);
     let req = &fake.recorded()[0];
     let system_prompt = req.body["messages"][0]["content"].as_str().unwrap();
     assert!(system_prompt.contains("机器人") && system_prompt.contains("管理等级"));
 
     let fields = llm.extract_fields("张伟，关系：客户").unwrap();
-    assert_eq!(fields.len(), 2, "unknown keys and blank values dropped: {fields:?}");
+    assert_eq!(
+        fields.len(),
+        2,
+        "unknown keys and blank values dropped: {fields:?}"
+    );
     assert_eq!(fields["name"].value, "张伟");
     assert_eq!(fields["name"].rule, "llm");
 }
@@ -335,20 +374,40 @@ fn engine_uses_llm_for_planning_and_field_candidates_without_verifying_them() {
     let returned = engine.extract_candidates_with_llm(&zhang.id).unwrap();
     assert!(returned.contains_key("name") && returned.contains_key("relationship"));
     let after = storage.get_contact(&zhang.id).unwrap().unwrap();
-    assert_eq!(after.field_value("name"), Some("张伟"), "verified name never overwritten by LLM");
+    assert_eq!(
+        after.field_value("name"),
+        Some("张伟"),
+        "verified name never overwritten by LLM"
+    );
     assert!(after.fields["name"].verified);
-    assert!(after.fields["relationship"].candidates.contains(&"客户".to_string()));
+    assert!(after.fields["relationship"]
+        .candidates
+        .contains(&"客户".to_string()));
     assert!(after.fields["relationship"].value.is_none());
     assert!(!after.fields["relationship"].verified);
 
     // Accepting the candidate promotes it with USER provenance.
-    let accepted = engine.accept_field_candidate(&zhang.id, "relationship", "客户", "tester").unwrap();
+    let accepted = engine
+        .accept_field_candidate(&zhang.id, "relationship", "客户", "tester")
+        .unwrap();
     assert_eq!(accepted.field_value("relationship"), Some("客户"));
     assert!(accepted.fields["relationship"].verified);
-    assert_eq!(accepted.fields["relationship"].source.as_ref().unwrap().source_type, SourceType::User);
+    assert_eq!(
+        accepted.fields["relationship"]
+            .source
+            .as_ref()
+            .unwrap()
+            .source_type,
+        SourceType::User
+    );
 
     // Audit trail recorded the extraction and the promotion.
-    let actions: Vec<String> = storage.list_audit(100, None).unwrap().into_iter().map(|a| a.action).collect();
+    let actions: Vec<String> = storage
+        .list_audit(100, None)
+        .unwrap()
+        .into_iter()
+        .map(|a| a.action)
+        .collect();
     assert!(actions.contains(&"contact.candidates.extracted".to_string()));
     assert!(actions.contains(&"contact.field.confirmed".to_string()));
 

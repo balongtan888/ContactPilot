@@ -34,13 +34,49 @@ const LABEL_ALIASES: [(&str, &str); 15] = [
 ];
 
 const COMPANY_KEYWORDS: [&str; 15] = [
-    "有限公司", "股份有限公司", "有限责任公司", "集团", "科技", "工作室", "事务所", "研究院", "大学", "医院",
-    "银行", "公司", "工厂", "制造", "机器人",
+    "有限公司",
+    "股份有限公司",
+    "有限责任公司",
+    "集团",
+    "科技",
+    "工作室",
+    "事务所",
+    "研究院",
+    "大学",
+    "医院",
+    "银行",
+    "公司",
+    "工厂",
+    "制造",
+    "机器人",
 ];
 
 const TITLE_KEYWORDS: [&str; 26] = [
-    "总经理", "副总经理", "经理", "总监", "主管", "工程师", "创始人", "联合创始人", "CEO", "CTO", "COO", "CFO",
-    "董事长", "总裁", "主任", "教授", "老师", "医生", "律师", "合伙人", "负责人", "专员", "助理", "设计师", "架构师",
+    "总经理",
+    "副总经理",
+    "经理",
+    "总监",
+    "主管",
+    "工程师",
+    "创始人",
+    "联合创始人",
+    "CEO",
+    "CTO",
+    "COO",
+    "CFO",
+    "董事长",
+    "总裁",
+    "主任",
+    "教授",
+    "老师",
+    "医生",
+    "律师",
+    "合伙人",
+    "负责人",
+    "专员",
+    "助理",
+    "设计师",
+    "架构师",
     "销售",
 ];
 
@@ -57,7 +93,10 @@ fn clean_value(raw: &str) -> String {
 
 pub fn normalize_phone(raw: &str) -> Option<String> {
     let digits: String = raw.chars().filter(|c| c.is_ascii_digit()).collect();
-    let trimmed = digits.strip_prefix("86").filter(|d| d.len() == 11).unwrap_or(&digits);
+    let trimmed = digits
+        .strip_prefix("86")
+        .filter(|d| d.len() == 11)
+        .unwrap_or(&digits);
     if trimmed.len() == 11 && trimmed.starts_with('1') {
         Some(trimmed.to_string())
     } else {
@@ -70,22 +109,32 @@ pub fn is_likely_person_name(raw: &str) -> bool {
     if s.is_empty() {
         return false;
     }
-    let cjk_count = s.chars().filter(|c| ('\u{4e00}'..='\u{9fff}').contains(c)).count();
+    let cjk_count = s
+        .chars()
+        .filter(|c| ('\u{4e00}'..='\u{9fff}').contains(c))
+        .count();
     let cjk_only = cjk_count == s.chars().count();
     if cjk_only && (2..=4).contains(&cjk_count) {
-        return !COMPANY_KEYWORDS.iter().any(|k| s.contains(k)) && !TITLE_KEYWORDS.iter().any(|k| s.contains(k));
+        return !COMPANY_KEYWORDS.iter().any(|k| s.contains(k))
+            && !TITLE_KEYWORDS.iter().any(|k| s.contains(k));
     }
     // English-looking names such as "Alice Wang" / "John".
     s.split_whitespace()
         .all(|w| w.chars().all(|c| c.is_ascii_alphabetic() || c == '.'))
         && (1..=3).contains(&s.split_whitespace().count())
-        && s.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false)
+        && s.chars()
+            .next()
+            .map(|c| c.is_ascii_uppercase())
+            .unwrap_or(false)
         && s.chars().count() >= 2
 }
 
 fn label_map(label: &str) -> Option<&'static str> {
     let lower = label.trim().trim_end_matches("：").trim_end_matches(':');
-    if lower.eq_ignore_ascii_case("e-mail") || lower.eq_ignore_ascii_case("email") || lower == "电子邮箱" {
+    if lower.eq_ignore_ascii_case("e-mail")
+        || lower.eq_ignore_ascii_case("email")
+        || lower == "电子邮箱"
+    {
         return Some("email");
     }
     LABEL_ALIASES
@@ -94,7 +143,13 @@ fn label_map(label: &str) -> Option<&'static str> {
         .map(|(_, v)| *v)
 }
 
-fn put(out: &mut BTreeMap<String, ExtractedField>, key: &str, value: &str, confidence: f32, rule: &str) {
+fn put(
+    out: &mut BTreeMap<String, ExtractedField>,
+    key: &str,
+    value: &str,
+    confidence: f32,
+    rule: &str,
+) {
     let cleaned = clean_value(value);
     if cleaned.is_empty() {
         return;
@@ -118,10 +173,12 @@ fn put(out: &mut BTreeMap<String, ExtractedField>, key: &str, value: &str, confi
 /// Extract candidate fields from arbitrary text (one or more lines).
 pub fn extract_from_text(text: &str) -> BTreeMap<String, ExtractedField> {
     let mut out: BTreeMap<String, ExtractedField> = BTreeMap::new();
-    let phone_re = Regex::new(r"(?:\+?86[-\s]?)?(1[3-9]\d(?:[-\s]?\d){8})").expect("valid phone regex");
-    let email_re = Regex::new(r"([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})").expect("valid email regex");
-    let labeled_re =
-        Regex::new(r"^([A-Za-z\u{4e00}-\u{9fff}\-]{1,10})\s*[:：]\s*(.+)$").expect("valid label regex");
+    let phone_re =
+        Regex::new(r"(?:\+?86[-\s]?)?(1[3-9]\d(?:[-\s]?\d){8})").expect("valid phone regex");
+    let email_re = Regex::new(r"([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})")
+        .expect("valid email regex");
+    let labeled_re = Regex::new(r"^([A-Za-z\u{4e00}-\u{9fff}\-]{1,10})\s*[:：]\s*(.+)$")
+        .expect("valid label regex");
 
     let normalized = text.replace('\r', "\n");
     let lines: Vec<String> = normalized
@@ -205,7 +262,10 @@ fn classify_segment(seg: &str, out: &mut BTreeMap<String, ExtractedField>) {
 }
 
 /// Extract from OCR lines using the average line confidence to scale results.
-pub fn extract_from_lines(lines: &[String], mean_confidence: f32) -> BTreeMap<String, ExtractedField> {
+pub fn extract_from_lines(
+    lines: &[String],
+    mean_confidence: f32,
+) -> BTreeMap<String, ExtractedField> {
     let text = lines.join("\n");
     let mut fields = extract_from_text(&text);
     let scale = mean_confidence.clamp(0.3, 1.0);
@@ -219,7 +279,11 @@ pub fn extract_from_lines(lines: &[String], mean_confidence: f32) -> BTreeMap<St
 /// "张伟 - 备注" or the list line "张伟".
 pub fn extract_name_candidate(lines: &[String]) -> Option<String> {
     for line in lines {
-        let head = line.split(['-', '—', '|', '｜', '（', '(']).next().unwrap_or("").trim();
+        let head = line
+            .split(['-', '—', '|', '｜', '（', '('])
+            .next()
+            .unwrap_or("")
+            .trim();
         if is_likely_person_name(head) {
             return Some(head.to_string());
         }

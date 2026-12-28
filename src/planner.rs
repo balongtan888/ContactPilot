@@ -56,7 +56,12 @@ impl TaskPlanner {
         let text = instruction.trim();
         let mut plan = match self.rule_plan(text) {
             Some(plan) => plan,
-            None => TaskPlan::new(text, TaskIntent::Unknown, &default_title(TaskIntent::Unknown), "rule"),
+            None => TaskPlan::new(
+                text,
+                TaskIntent::Unknown,
+                &default_title(TaskIntent::Unknown),
+                "rule",
+            ),
         };
         if plan.intent == TaskIntent::Unknown {
             match &self.llm {
@@ -92,7 +97,15 @@ impl TaskPlanner {
         plan
     }
 
-    fn finish(&self, text: &str, intent: TaskIntent, title: String, params: Value, filters: Value, summary: String) -> TaskPlan {
+    fn finish(
+        &self,
+        text: &str,
+        intent: TaskIntent,
+        title: String,
+        params: Value,
+        filters: Value,
+        summary: String,
+    ) -> TaskPlan {
         let mut plan = TaskPlan::new(text, intent, &title, "rule");
         plan.params = params;
         plan.filters = filters;
@@ -142,19 +155,33 @@ impl TaskPlanner {
                         rule.max_length = m as usize;
                     }
                 }
-                plan.params = json!({ "rule": serde_json::to_value(&rule).unwrap_or_else(|_| json!({})) });
+                plan.params =
+                    json!({ "rule": serde_json::to_value(&rule).unwrap_or_else(|_| json!({})) });
             }
             TaskIntent::SetPermission => {
-                let kind_raw = plan.params.get("kind").and_then(|v| v.as_str()).unwrap_or("");
+                let kind_raw = plan
+                    .params
+                    .get("kind")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
                 let kind = PermissionKind::all()
                     .into_iter()
                     .find(|k| k.label() == kind_raw)
                     .map(|k| k.label().to_string());
-                let enabled = plan.params.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                let enabled = plan
+                    .params
+                    .get("enabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
                 plan.params = json!({ "kind": kind, "enabled": enabled });
             }
             TaskIntent::FindStale => {
-                let days = plan.params.get("days").and_then(|v| v.as_i64()).unwrap_or(90).max(1);
+                let days = plan
+                    .params
+                    .get("days")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(90)
+                    .max(1);
                 plan.params = json!({ "days": days });
             }
             _ => {}
@@ -166,16 +193,31 @@ impl TaskPlanner {
             return None;
         }
         let lower = text.to_lowercase();
-        let query_verb = ["找出", "查找", "筛选", "列出", "查询", "查看", "有哪些", "哪些"]
-            .iter()
-            .any(|v| lower.contains(v));
+        let query_verb = [
+            "找出",
+            "查找",
+            "筛选",
+            "列出",
+            "查询",
+            "查看",
+            "有哪些",
+            "哪些",
+        ]
+        .iter()
+        .any(|v| lower.contains(v));
 
         // ---------------- permission tasks ----------------
         if let Some(kind) = detect_permission_kind(&lower) {
-            let enabled = !["取消", "关闭", "解除", "恢复", "去掉"].iter().any(|k| lower.contains(k));
+            let enabled = !["取消", "关闭", "解除", "恢复", "去掉"]
+                .iter()
+                .any(|k| lower.contains(k));
             let mentioned = self.mentioned_catalog_tags(text);
             let filters = self.extract_filters(text, &mentioned);
-            let title = format!("批量{}「{}」", if enabled { "开启" } else { "关闭" }, kind.label());
+            let title = format!(
+                "批量{}「{}」",
+                if enabled { "开启" } else { "关闭" },
+                kind.label()
+            );
             let summary = format!(
                 "{}{}「{}」（需先生成预览并由用户确认，且能力必须在目标平台上验证为 SUPPORTED）",
                 if enabled { "开启" } else { "关闭" },
@@ -194,7 +236,9 @@ impl TaskPlanner {
 
         // ---------------- query tasks ----------------
         if query_verb {
-            if lower.contains("备注") && ["没有", "未", "无", "缺"].iter().any(|k| lower.contains(k)) {
+            if lower.contains("备注")
+                && ["没有", "未", "无", "缺"].iter().any(|k| lower.contains(k))
+            {
                 let filters = self.extract_filters(text, &[]);
                 return Some(self.finish(
                     text,
@@ -224,9 +268,20 @@ impl TaskPlanner {
                     "只读查询：按公司字段筛选/归类联系人".to_string(),
                 ));
             }
-            if ["长期", "很久", "没联系", "没有联系", "未联系", "沉睡", "没整理", "没有整理", "未整理", "很久没"]
-                .iter()
-                .any(|k| lower.contains(k))
+            if [
+                "长期",
+                "很久",
+                "没联系",
+                "没有联系",
+                "未联系",
+                "沉睡",
+                "没整理",
+                "没有整理",
+                "未整理",
+                "很久没",
+            ]
+            .iter()
+            .any(|k| lower.contains(k))
             {
                 let days = extract_days(text).unwrap_or(90);
                 let filters = self.extract_filters(text, &[]);
@@ -242,16 +297,33 @@ impl TaskPlanner {
         }
 
         // ---------------- tag tasks ----------------
-        let tag_words = ["打标签", "添加标签", "加标签", "加个标签", "标签", "分类", "归类", "标记"];
+        let tag_words = [
+            "打标签",
+            "添加标签",
+            "加标签",
+            "加个标签",
+            "标签",
+            "分类",
+            "归类",
+            "标记",
+        ];
         if tag_words.iter().any(|k| lower.contains(k)) {
             let quoted: Vec<String> = extract_quoted(text)
                 .into_iter()
-                .map(|q| self.catalog.resolve(&q).map(|d| d.name.clone()).unwrap_or(q))
+                .map(|q| {
+                    self.catalog
+                        .resolve(&q)
+                        .map(|d| d.name.clone())
+                        .unwrap_or(q)
+                })
                 .filter(|q| !q.trim().is_empty())
                 .collect();
             let mentioned = self.mentioned_catalog_tags(text);
             let (tags, filter_tags) = if !quoted.is_empty() {
-                let filters: Vec<String> = mentioned.into_iter().filter(|t| !quoted.contains(t)).collect();
+                let filters: Vec<String> = mentioned
+                    .into_iter()
+                    .filter(|t| !quoted.contains(t))
+                    .collect();
                 (quoted, filters)
             } else if !mentioned.is_empty() {
                 (mentioned.clone(), mentioned)
@@ -261,14 +333,17 @@ impl TaskPlanner {
             if !tags.is_empty() {
                 let filters = self.extract_filters(text, &filter_tags);
                 let title = format!("批量添加标签：{}", tags.join("、"));
-                return Some(self.finish(
-                    text,
-                    TaskIntent::BatchTag,
-                    title,
-                    json!({"tags": tags}),
-                    filters,
-                    "为筛选出的联系人批量添加标准标签（仅写入本地 ContactPilot 标签库）".to_string(),
-                ));
+                return Some(
+                    self.finish(
+                        text,
+                        TaskIntent::BatchTag,
+                        title,
+                        json!({"tags": tags}),
+                        filters,
+                        "为筛选出的联系人批量添加标准标签（仅写入本地 ContactPilot 标签库）"
+                            .to_string(),
+                    ),
+                );
             }
         }
 
@@ -368,19 +443,57 @@ pub fn extract_days(text: &str) -> Option<i64> {
 }
 
 const COMPANY_PREFIXES: [&str; 26] = [
-    "找出", "查找", "筛选", "列出", "查询", "查看", "所有", "全部", "同一", "同", "在", "属于", "来自", "跟",
-    "和", "与", "把", "将", "给", "为", "是", "的", "联系", "好友", "联系人", "一下",
+    "找出",
+    "查找",
+    "筛选",
+    "列出",
+    "查询",
+    "查看",
+    "所有",
+    "全部",
+    "同一",
+    "同",
+    "在",
+    "属于",
+    "来自",
+    "跟",
+    "和",
+    "与",
+    "把",
+    "将",
+    "给",
+    "为",
+    "是",
+    "的",
+    "联系",
+    "好友",
+    "联系人",
+    "一下",
 ];
 
 /// Extract a company name such as "重庆某某科技有限公司" from an instruction.
 pub fn extract_company(text: &str) -> Option<String> {
     for q in extract_quoted(text) {
-        if ["公司", "集团", "科技", "医院", "大学", "银行", "工作室", "事务所"].iter().any(|k| q.contains(k)) {
+        if [
+            "公司",
+            "集团",
+            "科技",
+            "医院",
+            "大学",
+            "银行",
+            "工作室",
+            "事务所",
+        ]
+        .iter()
+        .any(|k| q.contains(k))
+        {
             return Some(q);
         }
     }
-    let re = Regex::new(r"[\p{Han}A-Za-z0-9]{2,24}(?:股份有限公司|有限责任公司|有限公司|集团|科技|公司)")
-        .expect("valid company regex");
+    let re = Regex::new(
+        r"[\p{Han}A-Za-z0-9]{2,24}(?:股份有限公司|有限责任公司|有限公司|集团|科技|公司)",
+    )
+    .expect("valid company regex");
     for m in re.find_iter(text) {
         let mut candidate = m.as_str().to_string();
         loop {
@@ -399,7 +512,10 @@ pub fn extract_company(text: &str) -> Option<String> {
                 break;
             }
         }
-        if matches!(candidate.as_str(), "公司" | "有限公司" | "集团" | "科技" | "股份有限公司" | "有限责任公司") {
+        if matches!(
+            candidate.as_str(),
+            "公司" | "有限公司" | "集团" | "科技" | "股份有限公司" | "有限责任公司"
+        ) {
             continue;
         }
         if candidate.chars().count() >= 2 {

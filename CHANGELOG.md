@@ -2,6 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.3.0] - 2026-12-28
+
+### Changed
+- 重复联系人分组先把边按最终并查集根节点分桶，复杂度由 O(分组数 × 边数) 降为 O(边数 + 分组数)。
+- SQLite 启用 WAL、`synchronous=NORMAL`、`busy_timeout=5000` 与 `temp_store=MEMORY`，并为备注历史、任务状态、预览、执行记录、审计与标签补齐索引。
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

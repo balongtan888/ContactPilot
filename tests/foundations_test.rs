@@ -13,12 +13,15 @@ use contactpilot::tagging::{text_matches, TagCatalog};
 
 fn profile_with(name: &str, company: Option<&str>, title: Option<&str>) -> ContactProfile {
     let mut p = ContactProfile::new("wechat_sim", &format!("key_{name}"));
-    p.set_observed("name", name, SourceType::Platform, "test", None, 1.0).unwrap();
+    p.set_observed("name", name, SourceType::Platform, "test", None, 1.0)
+        .unwrap();
     if let Some(c) = company {
-        p.set_observed("company", c, SourceType::Platform, "test", None, 0.9).unwrap();
+        p.set_observed("company", c, SourceType::Platform, "test", None, 0.9)
+            .unwrap();
     }
     if let Some(t) = title {
-        p.set_observed("title", t, SourceType::Platform, "test", None, 0.9).unwrap();
+        p.set_observed("title", t, SourceType::Platform, "test", None, 0.9)
+            .unwrap();
     }
     p
 }
@@ -35,10 +38,26 @@ fn verified_only_from_directly_observed_sources() {
         ContactField::observed("x", SourceType::Rule, "test", None, 0.9),
         Err(ModelError::UnverifiedSource(SourceType::Rule))
     ));
-    assert!(ContactField::observed("x", SourceType::Ocr, "test", None, 0.9).unwrap().verified);
-    assert!(ContactField::observed("x", SourceType::Uia, "test", None, 0.9).unwrap().verified);
-    assert!(ContactField::observed("x", SourceType::User, "test", None, 0.9).unwrap().verified);
-    assert!(ContactField::observed("x", SourceType::Platform, "test", None, 0.9).unwrap().verified);
+    assert!(
+        ContactField::observed("x", SourceType::Ocr, "test", None, 0.9)
+            .unwrap()
+            .verified
+    );
+    assert!(
+        ContactField::observed("x", SourceType::Uia, "test", None, 0.9)
+            .unwrap()
+            .verified
+    );
+    assert!(
+        ContactField::observed("x", SourceType::User, "test", None, 0.9)
+            .unwrap()
+            .verified
+    );
+    assert!(
+        ContactField::observed("x", SourceType::Platform, "test", None, 0.9)
+            .unwrap()
+            .verified
+    );
 
     let inferred = ContactField::inferred("某公司", SourceType::Llm, "llm", None, 0.86).unwrap();
     assert!(!inferred.verified);
@@ -65,7 +84,11 @@ fn profile_display_name_completeness_and_search() {
     assert!((p.completeness() - 0.4).abs() < 1e-6);
     p.tags.push("机器人".into());
     let text = p.searchable_text();
-    assert!(text.contains("张伟") && text.contains("重庆某某机器人科技有限公司") && text.contains("机器人"));
+    assert!(
+        text.contains("张伟")
+            && text.contains("重庆某某机器人科技有限公司")
+            && text.contains("机器人")
+    );
 
     let empty = ContactProfile::new("wechat_sim", "wx_only_key");
     assert_eq!(empty.display_name(), "wx_only_key");
@@ -100,10 +123,16 @@ fn extract_segmented_line_and_phone_email_regex() {
 #[test]
 fn extract_remark_label_and_name_helpers() {
     let fields = extract_from_text("张伟\n备注：张伟-重庆某某机器人科技有限公司-采购经理");
-    assert_eq!(fields["remark"].value, "张伟-重庆某某机器人科技有限公司-采购经理");
+    assert_eq!(
+        fields["remark"].value,
+        "张伟-重庆某某机器人科技有限公司-采购经理"
+    );
     assert_eq!(fields["name"].value, "张伟");
 
-    assert_eq!(normalize_phone("+86 138-0000-1234"), Some("13800001234".to_string()));
+    assert_eq!(
+        normalize_phone("+86 138-0000-1234"),
+        Some("13800001234".to_string())
+    );
     assert_eq!(normalize_phone("23800001234"), None);
     assert_eq!(normalize_phone("12345"), None);
 
@@ -111,11 +140,17 @@ fn extract_remark_label_and_name_helpers() {
     assert!(is_likely_person_name("Alice Wang"));
     assert!(!is_likely_person_name("重庆某某机器人科技有限公司"));
     assert!(!is_likely_person_name("采购经理"));
-    assert_eq!(extract_name_candidate(&["张伟 - 备注".to_string()]), Some("张伟".to_string()));
+    assert_eq!(
+        extract_name_candidate(&["张伟 - 备注".to_string()]),
+        Some("张伟".to_string())
+    );
 
     let lines = vec!["姓名：李娜".to_string(), "公司：某某科技".to_string()];
     let scaled = extract_from_lines(&lines, 0.8);
-    assert!(scaled["name"].confidence < 0.95, "confidence scaled by mean OCR confidence");
+    assert!(
+        scaled["name"].confidence < 0.95,
+        "confidence scaled by mean OCR confidence"
+    );
 }
 
 // ------------------------------------------------------------------ tagging
@@ -124,7 +159,16 @@ fn extract_remark_label_and_name_helpers() {
 fn standard_catalog_covers_six_categories_and_aliases() {
     let catalog = TagCatalog::standard();
     let categories: BTreeSet<&str> = catalog.tags().iter().map(|t| t.category.as_str()).collect();
-    let expected: BTreeSet<&str> = ["商务关系", "个人关系", "行业类别", "业务价值", "联系状态", "管理等级"].into_iter().collect();
+    let expected: BTreeSet<&str> = [
+        "商务关系",
+        "个人关系",
+        "行业类别",
+        "业务价值",
+        "联系状态",
+        "管理等级",
+    ]
+    .into_iter()
+    .collect();
     assert_eq!(categories, expected);
     assert_eq!(catalog.resolve("机器人行业").unwrap().name, "机器人");
     assert_eq!(catalog.resolve("AI").unwrap().name, "人工智能");
@@ -139,14 +183,31 @@ fn standard_catalog_covers_six_categories_and_aliases() {
 fn tag_suggestions_use_rules_and_skip_existing() {
     let catalog = TagCatalog::standard();
     let mut p = profile_with("张伟", Some("重庆某某机器人科技有限公司"), Some("采购经理"));
-    p.set_observed("industry", "机器人", SourceType::Platform, "test", None, 0.9).unwrap();
+    p.set_observed(
+        "industry",
+        "机器人",
+        SourceType::Platform,
+        "test",
+        None,
+        0.9,
+    )
+    .unwrap();
     let suggestions = catalog.suggest(&p);
     let tags: Vec<&str> = suggestions.iter().map(|s| s.tag.as_str()).collect();
-    assert!(tags.contains(&"机器人"), "industry/company keyword should suggest 机器人: {tags:?}");
-    assert!(tags.contains(&"客户"), "采购 keyword should suggest 客户: {tags:?}");
+    assert!(
+        tags.contains(&"机器人"),
+        "industry/company keyword should suggest 机器人: {tags:?}"
+    );
+    assert!(
+        tags.contains(&"客户"),
+        "采购 keyword should suggest 客户: {tags:?}"
+    );
     assert!(tags.contains(&"新联系"));
     assert!(tags.contains(&"B级"));
-    assert!(!tags.contains(&"人工智能"), "`ai` must not be matched inside other ASCII words");
+    assert!(
+        !tags.contains(&"人工智能"),
+        "`ai` must not be matched inside other ASCII words"
+    );
     let robot = suggestions.iter().find(|s| s.tag == "机器人").unwrap();
     assert_eq!(robot.category, "行业类别");
     assert!(robot.confidence >= 0.85);
@@ -178,7 +239,14 @@ fn personal_relation_and_stale_contact_suggestions() {
 
     let mut stale = profile_with("王强", Some("深圳某某自动化有限公司"), Some("销售经理"));
     stale
-        .set_observed("last_contact", "2020-01-01", SourceType::Platform, "test", None, 1.0)
+        .set_observed(
+            "last_contact",
+            "2020-01-01",
+            SourceType::Platform,
+            "test",
+            None,
+            1.0,
+        )
         .unwrap();
     let tags: Vec<String> = catalog.suggest(&stale).into_iter().map(|s| s.tag).collect();
     assert!(tags.contains(&"沉睡".to_string()), "{tags:?}");
@@ -201,11 +269,22 @@ fn remark_default_rule_variants() {
     // Missing title → collapse separator, keep name-company.
     let p = profile_with("张伟", Some("某某科技有限公司"), None);
     let proposal = propose_remark(&p, &rule);
-    assert_eq!(proposal.proposed_remark.as_deref(), Some("张伟-某某科技有限公司"));
+    assert_eq!(
+        proposal.proposed_remark.as_deref(),
+        Some("张伟-某某科技有限公司")
+    );
 
     // Only name + relationship → fallback `{name}-{relationship}`.
     let mut p = profile_with("张伟", None, None);
-    p.set_observed("relationship", "朋友", SourceType::Platform, "test", None, 0.9).unwrap();
+    p.set_observed(
+        "relationship",
+        "朋友",
+        SourceType::Platform,
+        "test",
+        None,
+        0.9,
+    )
+    .unwrap();
     let proposal = propose_remark(&p, &rule);
     assert_eq!(proposal.proposed_remark.as_deref(), Some("张伟-朋友"));
     assert!(proposal.reasons.iter().any(|r| r.contains("回退模板")));
@@ -217,7 +296,15 @@ fn remark_default_rule_variants() {
 
     // Missing name → MissingName, no proposal.
     let mut p = ContactProfile::new("wechat_sim", "wx_noname");
-    p.set_observed("company", "某某公司", SourceType::Platform, "test", None, 0.9).unwrap();
+    p.set_observed(
+        "company",
+        "某某公司",
+        SourceType::Platform,
+        "test",
+        None,
+        0.9,
+    )
+    .unwrap();
     let proposal = propose_remark(&p, &rule);
     assert_eq!(proposal.status, RemarkStatus::MissingName);
     assert!(proposal.proposed_remark.is_none());
@@ -242,8 +329,10 @@ fn remark_default_rule_variants() {
     assert_eq!(proposal.status, RemarkStatus::Unchanged);
 
     // Too long → TooLong without proposal.
-    let mut strict = RemarkRule::default();
-    strict.max_length = 10;
+    let strict = RemarkRule {
+        max_length: 10,
+        ..Default::default()
+    };
     let p = profile_with("张伟", Some("重庆某某机器人科技有限公司"), Some("采购经理"));
     let proposal = propose_remark(&p, &strict);
     assert_eq!(proposal.status, RemarkStatus::TooLong);
@@ -262,7 +351,14 @@ fn remark_conflict_detection_between_contacts_and_existing() {
 
     // Proposal collides with another contact's existing remark.
     let mut c = profile_with("李娜", Some("某某科技有限公司"), Some("技术总监"));
-    c.remark = ContactField::observed("李娜-某某科技有限公司-技术总监", SourceType::Platform, "old", None, 1.0).unwrap();
+    c.remark = ContactField::observed(
+        "李娜-某某科技有限公司-技术总监",
+        SourceType::Platform,
+        "old",
+        None,
+        1.0,
+    )
+    .unwrap();
     let mut d = profile_with("李娜", Some("某某科技有限公司"), Some("技术总监"));
     d.id = "ct_other".into();
     d.platform_key = "wx_lina_2".into();
@@ -347,8 +443,14 @@ fn planner_handles_variants_and_unknowns() {
 fn planner_helpers() {
     assert_eq!(extract_days("超过 45 天未联系"), Some(45));
     assert_eq!(extract_days("没有数字"), None);
-    assert_eq!(extract_quoted("把「机器人」和“客户”加上"), vec!["机器人".to_string(), "客户".to_string()]);
-    assert_eq!(extract_company("找出华为公司的联系人").as_deref(), Some("华为公司"));
+    assert_eq!(
+        extract_quoted("把「机器人」和“客户”加上"),
+        vec!["机器人".to_string(), "客户".to_string()]
+    );
+    assert_eq!(
+        extract_company("找出华为公司的联系人").as_deref(),
+        Some("华为公司")
+    );
     assert_eq!(extract_company("找出同一公司的联系人"), None);
     assert_eq!(
         extract_company("查找重庆某某机器人科技有限公司的联系人").as_deref(),

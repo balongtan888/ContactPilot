@@ -11,7 +11,9 @@ use chrono::{Duration, Utc};
 use crate::platform::simulated::{SimContact, SimState};
 
 fn days_ago(days: i64) -> String {
-    (Utc::now().date_naive() - Duration::days(days)).format("%Y-%m-%d").to_string()
+    (Utc::now().date_naive() - Duration::days(days))
+        .format("%Y-%m-%d")
+        .to_string()
 }
 
 pub fn demo_contacts() -> Vec<SimContact> {

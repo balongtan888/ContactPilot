@@ -166,7 +166,10 @@ impl ContactField {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.value.as_deref().map(|v| v.trim().is_empty()).unwrap_or(true)
+        self.value
+            .as_deref()
+            .map(|v| v.trim().is_empty())
+            .unwrap_or(true)
     }
 }
 
@@ -297,7 +300,11 @@ impl ContactProfile {
     pub fn completeness(&self) -> f32 {
         let filled = CORE_FIELD_KEYS
             .iter()
-            .filter(|key| self.field_value(key).map(|v| !v.trim().is_empty()).unwrap_or(false))
+            .filter(|key| {
+                self.field_value(key)
+                    .map(|v| !v.trim().is_empty())
+                    .unwrap_or(false)
+            })
             .count();
         (filled as f32 / CORE_FIELD_KEYS.len() as f32 * 1000.0).round() / 1000.0
     }

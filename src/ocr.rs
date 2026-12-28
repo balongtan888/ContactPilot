@@ -29,7 +29,8 @@ impl OcrLine {
             let cy = q.iter().map(|p| p[1]).sum::<f32>() / 4.0;
             return Some([cx, cy]);
         }
-        self.bbox.map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0])
+        self.bbox
+            .map(|b| [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0])
     }
 }
 
@@ -89,7 +90,8 @@ pub trait OcrEngine: Send {
 /// * `CONTACTPILOT_MODELS_DIR`: model cache directory (default `./models`)
 /// * `CONTACTPILOT_OCR_ALLOW_DOWNLOAD`: `1`/`true` allows downloading missing models
 pub fn engine_from_env() -> Result<Box<dyn OcrEngine>, OcrError> {
-    let choice = std::env::var("CONTACTPILOT_OCR_ENGINE").unwrap_or_else(|_| "rapidocr".to_string());
+    let choice =
+        std::env::var("CONTACTPILOT_OCR_ENGINE").unwrap_or_else(|_| "rapidocr".to_string());
     if choice.eq_ignore_ascii_case("none") || choice.is_empty() {
         return Ok(Box::new(UnavailableOcrEngine));
     }
@@ -98,7 +100,12 @@ pub fn engine_from_env() -> Result<Box<dyn OcrEngine>, OcrError> {
         .unwrap_or_else(|_| PathBuf::from("./models"));
     let model_set = std::env::var("CONTACTPILOT_OCR_MODEL_SET").unwrap_or_default();
     let allow_download = std::env::var("CONTACTPILOT_OCR_ALLOW_DOWNLOAD")
-        .map(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .map(|v| {
+            matches!(
+                v.trim().to_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
         .unwrap_or(false);
     rapidocr_engine(&models_dir, &model_set, allow_download)
 }
@@ -109,7 +116,11 @@ pub fn rapidocr_engine(
     model_set_name: &str,
     allow_download: bool,
 ) -> Result<Box<dyn OcrEngine>, OcrError> {
-    Ok(Box::new(RapidOcrEngine::new(models_dir, model_set_name, allow_download)?))
+    Ok(Box::new(RapidOcrEngine::new(
+        models_dir,
+        model_set_name,
+        allow_download,
+    )?))
 }
 
 #[cfg(not(feature = "ocr"))]
@@ -144,9 +155,15 @@ pub struct RapidOcrEngine {
 
 #[cfg(feature = "ocr")]
 impl RapidOcrEngine {
-    pub fn new(models_dir: &Path, model_set_name: &str, allow_download: bool) -> Result<Self, OcrError> {
+    pub fn new(
+        models_dir: &Path,
+        model_set_name: &str,
+        allow_download: bool,
+    ) -> Result<Self, OcrError> {
         use rapidocr_core::config::PipelineConfig;
-        use rapidocr_core::model::{model_set_by_name, ModelCache, ModelDownloadMode, DEFAULT_MODEL_SET_NAME};
+        use rapidocr_core::model::{
+            model_set_by_name, ModelCache, ModelDownloadMode, DEFAULT_MODEL_SET_NAME,
+        };
         use rapidocr_core::RapidOcr;
 
         let name = if model_set_name.trim().is_empty() {
@@ -179,7 +196,8 @@ impl RapidOcrEngine {
             .ensure_model_set_for_pipeline(model_set, pipeline, mode)
             .map_err(|e| OcrError::Engine(format!("ensure rapidocr models: {e}")))?;
         let cfg = cache.config_for(model_set).with_pipeline(pipeline);
-        let engine = RapidOcr::from_config(cfg).map_err(|e| OcrError::Engine(format!("init rapidocr: {e}")))?;
+        let engine = RapidOcr::from_config(cfg)
+            .map_err(|e| OcrError::Engine(format!("init rapidocr: {e}")))?;
         Ok(Self {
             engine,
             model_set: name.to_string(),
@@ -204,10 +222,9 @@ impl OcrEngine for RapidOcrEngine {
 
     fn recognize(&mut self, image_path: &Path) -> Result<OcrResult, OcrError> {
         let started = Instant::now();
-        let output = self
-            .engine
-            .run_path(image_path)
-            .map_err(|e| OcrError::Engine(format!("rapidocr failed on {}: {e}", image_path.display())))?;
+        let output = self.engine.run_path(image_path).map_err(|e| {
+            OcrError::Engine(format!("rapidocr failed on {}: {e}", image_path.display()))
+        })?;
         let lines = output
             .lines
             .into_iter()

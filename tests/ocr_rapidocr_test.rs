@@ -20,7 +20,9 @@ fn models_dir() -> PathBuf {
 fn unavailable_engine_fails_loudly_instead_of_faking_text() {
     let mut engine = UnavailableOcrEngine;
     assert_eq!(engine.name(), "unavailable");
-    let err = engine.recognize(std::path::Path::new("/tmp/whatever.png")).unwrap_err();
+    let err = engine
+        .recognize(std::path::Path::new("/tmp/whatever.png"))
+        .unwrap_err();
     assert!(err.to_string().contains("feature is disabled"), "{err}");
 }
 
@@ -31,14 +33,22 @@ fn missing_models_without_download_permission_reports_models_missing() {
         Ok(_) => panic!("expected ModelsMissing error, got an engine"),
         Err(e) => e,
     };
-    assert!(matches!(err, contactpilot::ocr::OcrError::ModelsMissing(_)), "{err}");
-    assert!(err.to_string().contains("CONTACTPILOT_OCR_ALLOW_DOWNLOAD=1"));
+    assert!(
+        matches!(err, contactpilot::ocr::OcrError::ModelsMissing(_)),
+        "{err}"
+    );
+    assert!(err
+        .to_string()
+        .contains("CONTACTPILOT_OCR_ALLOW_DOWNLOAD=1"));
 
     let err = match rapidocr_engine(&dir.join("empty_models"), "no-such-model-set", false) {
         Ok(_) => panic!("expected Engine error, got an engine"),
         Err(e) => e,
     };
-    assert!(matches!(err, contactpilot::ocr::OcrError::Engine(_)), "{err}");
+    assert!(
+        matches!(err, contactpilot::ocr::OcrError::Engine(_)),
+        "{err}"
+    );
     assert!(err.to_string().contains("unknown rapidocr model set"));
 }
 
@@ -68,27 +78,67 @@ fn rapidocr_reads_synthetic_contact_detail_and_list_pages() {
     )
     .unwrap();
     let result = engine.recognize(&detail_path).unwrap();
-    println!("DETAIL OCR provider={} ms={} lines={:#?}", result.provider, result.elapsed_ms, result.lines);
+    println!(
+        "DETAIL OCR provider={} ms={} lines={:#?}",
+        result.provider, result.elapsed_ms, result.lines
+    );
     assert_eq!(result.provider, "rapidocr-core:ppocrv6-small");
-    assert!(!result.lines.is_empty(), "RapidOCR must return at least one line for a rendered page");
-    assert!(result.lines.iter().all(|l| l.score > 0.5), "confidence should be high on clean rendered text");
-    assert!(result.lines.iter().all(|l| l.bbox.is_some() && l.quad.is_some()));
-    let compact: String = result.full_text().chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(compact.contains("张伟"), "OCR text should contain 张伟: {compact}");
-    assert!(compact.contains("采购经理"), "OCR text should contain 采购经理: {compact}");
-    assert!(compact.contains("重庆某某机器人科技有限公司"), "OCR text should contain company: {compact}");
-    assert!(compact.contains("13800001234"), "OCR text should contain phone: {compact}");
+    assert!(
+        !result.lines.is_empty(),
+        "RapidOCR must return at least one line for a rendered page"
+    );
+    assert!(
+        result.lines.iter().all(|l| l.score > 0.5),
+        "confidence should be high on clean rendered text"
+    );
+    assert!(result
+        .lines
+        .iter()
+        .all(|l| l.bbox.is_some() && l.quad.is_some()));
+    let compact: String = result
+        .full_text()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    assert!(
+        compact.contains("张伟"),
+        "OCR text should contain 张伟: {compact}"
+    );
+    assert!(
+        compact.contains("采购经理"),
+        "OCR text should contain 采购经理: {compact}"
+    );
+    assert!(
+        compact.contains("重庆某某机器人科技有限公司"),
+        "OCR text should contain company: {compact}"
+    );
+    assert!(
+        compact.contains("13800001234"),
+        "OCR text should contain phone: {compact}"
+    );
 
     // The structured extractor consumes real OCR text.
     let fields = extract_from_text(&result.full_text());
-    assert_eq!(fields.get("name").map(|f| f.value.as_str()), Some("张伟"), "fields: {fields:?}");
+    assert_eq!(
+        fields.get("name").map(|f| f.value.as_str()),
+        Some("张伟"),
+        "fields: {fields:?}"
+    );
     assert_eq!(
         fields.get("company").map(|f| f.value.as_str()),
         Some("重庆某某机器人科技有限公司"),
         "fields: {fields:?}"
     );
-    assert_eq!(fields.get("title").map(|f| f.value.as_str()), Some("采购经理"), "fields: {fields:?}");
-    assert_eq!(fields.get("phone").map(|f| f.value.as_str()), Some("13800001234"), "fields: {fields:?}");
+    assert_eq!(
+        fields.get("title").map(|f| f.value.as_str()),
+        Some("采购经理"),
+        "fields: {fields:?}"
+    );
+    assert_eq!(
+        fields.get("phone").map(|f| f.value.as_str()),
+        Some("13800001234"),
+        "fields: {fields:?}"
+    );
     assert_eq!(
         fields.get("remark").map(|f| f.value.as_str()),
         Some("张伟-重庆某某机器人科技有限公司-采购经理"),
@@ -96,12 +146,20 @@ fn rapidocr_reads_synthetic_contact_detail_and_list_pages() {
     );
 
     // Contact list page.
-    let list_path = write_synthetic_contact_list(&dir.join("list.png"), &["张伟", "李娜", "王强"]).unwrap();
+    let list_path =
+        write_synthetic_contact_list(&dir.join("list.png"), &["张伟", "李娜", "王强"]).unwrap();
     let list_result = engine.recognize(&list_path).unwrap();
     println!("LIST OCR lines={:#?}", list_result.lines);
-    let list_compact: String = list_result.full_text().chars().filter(|c| !c.is_whitespace()).collect();
+    let list_compact: String = list_result
+        .full_text()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
     for name in ["张伟", "李娜", "王强"] {
-        assert!(list_compact.contains(name), "list OCR should contain {name}: {list_compact}");
+        assert!(
+            list_compact.contains(name),
+            "list OCR should contain {name}: {list_compact}"
+        );
     }
 
     // Deterministic ordering by vertical position on the detail page.

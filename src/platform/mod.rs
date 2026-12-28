@@ -99,10 +99,16 @@ pub trait PlatformAdapter: Send {
 
     /// Read-only: observe every contact currently listed by the platform.
     /// Returned profiles carry verified observations (UIA / OCR / platform).
-    fn scan_contacts(&mut self, ocr: &mut dyn OcrEngine) -> Result<Vec<ContactProfile>, PlatformError>;
+    fn scan_contacts(
+        &mut self,
+        ocr: &mut dyn OcrEngine,
+    ) -> Result<Vec<ContactProfile>, PlatformError>;
 
     /// Read-only: re-read one contact for verification after a mutation.
-    fn refresh_contact(&mut self, platform_key: &str) -> Result<Option<ContactProfile>, PlatformError>;
+    fn refresh_contact(
+        &mut self,
+        platform_key: &str,
+    ) -> Result<Option<ContactProfile>, PlatformError>;
 
     /// Mutating: write one remark (备注) and return once the platform accepted it.
     fn set_remark(&mut self, platform_key: &str, new_remark: &str) -> Result<(), PlatformError>;
@@ -111,10 +117,19 @@ pub trait PlatformAdapter: Send {
     fn read_remark(&mut self, platform_key: &str) -> Result<Option<String>, PlatformError>;
 
     /// Mutating: toggle a permission (e.g. 消息免打扰).
-    fn set_permission(&mut self, platform_key: &str, kind: PermissionKind, enabled: bool) -> Result<(), PlatformError>;
+    fn set_permission(
+        &mut self,
+        platform_key: &str,
+        kind: PermissionKind,
+        enabled: bool,
+    ) -> Result<(), PlatformError>;
 
     /// Read-only: observed permission state.
-    fn read_permission(&mut self, platform_key: &str, kind: PermissionKind) -> Result<Option<bool>, PlatformError>;
+    fn read_permission(
+        &mut self,
+        platform_key: &str,
+        kind: PermissionKind,
+    ) -> Result<Option<bool>, PlatformError>;
 
     /// Probe what this platform/version supports. Default: `UNKNOWN`.
     fn probe_permission(&mut self, _kind: PermissionKind) -> CapabilityStatus {
@@ -125,7 +140,10 @@ pub trait PlatformAdapter: Send {
 /// Merge a freshly observed contact profile into an existing stored one.
 /// Observed fields overwrite unlocked stored fields; local tags/relation are
 /// preserved; `locked` fields are never overwritten.
-pub fn merge_observed(existing: Option<ContactProfile>, observed: &ContactProfile) -> ContactProfile {
+pub fn merge_observed(
+    existing: Option<ContactProfile>,
+    observed: &ContactProfile,
+) -> ContactProfile {
     let mut target = match existing {
         Some(existing) => existing,
         None => observed.clone(),
@@ -139,10 +157,8 @@ pub fn merge_observed(existing: Option<ContactProfile>, observed: &ContactProfil
     if !target.nickname.locked && !observed.nickname.is_empty() {
         target.nickname = observed.nickname.clone();
     }
-    if !target.remark.locked {
-        if !observed.remark.is_empty() {
-            target.remark = observed.remark.clone();
-        }
+    if !target.remark.locked && !observed.remark.is_empty() {
+        target.remark = observed.remark.clone();
     }
     if target.relation == "unknown" && observed.relation != "unknown" {
         target.relation = observed.relation.clone();
@@ -181,7 +197,9 @@ pub fn profile_from_observed_text(
         profile.platform_key = key.clone();
     }
     if !display.trim().is_empty() {
-        if let Ok(field) = ContactField::observed(display.trim(), channel.into(), detail, Some(display), 0.9) {
+        if let Ok(field) =
+            ContactField::observed(display.trim(), channel.into(), detail, Some(display), 0.9)
+        {
             profile.nickname = field;
         }
     }
@@ -189,7 +207,13 @@ pub fn profile_from_observed_text(
     let extracted = extract_from_text(&text);
     for (field_key, value) in extracted {
         if field_key == "remark" {
-            if let Ok(field) = ContactField::observed(&value.value, channel.into(), detail, Some(&value.value), value.confidence) {
+            if let Ok(field) = ContactField::observed(
+                &value.value,
+                channel.into(),
+                detail,
+                Some(&value.value),
+                value.confidence,
+            ) {
                 profile.remark = field;
             }
             continue;
@@ -204,7 +228,14 @@ pub fn profile_from_observed_text(
         );
     }
     if profile.field_value("name").is_none() && crate::extract::is_likely_person_name(display) {
-        let _ = profile.set_observed("name", display.trim(), channel.into(), detail, Some(display), 0.7);
+        let _ = profile.set_observed(
+            "name",
+            display.trim(),
+            channel.into(),
+            detail,
+            Some(display),
+            0.7,
+        );
     }
     profile
 }

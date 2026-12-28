@@ -66,7 +66,10 @@ pub fn find_cjk_font() -> Result<(Vec<u8>, u32), SynthError> {
                 ..Default::default()
             };
             if let Ok(font) = Font::from_bytes(&bytes[..], settings) {
-                if font.lookup_glyph_index('张') != 0 && font.lookup_glyph_index('备') != 0 && font.lookup_glyph_index('注') != 0 {
+                if font.lookup_glyph_index('张') != 0
+                    && font.lookup_glyph_index('备') != 0
+                    && font.lookup_glyph_index('注') != 0
+                {
                     return Ok((bytes, index));
                 }
             }
@@ -74,17 +77,24 @@ pub fn find_cjk_font() -> Result<(Vec<u8>, u32), SynthError> {
     }
     Err(SynthError::NoFont(format!(
         "tried: {}；可通过 CONTACTPILOT_SYNTH_FONT 指定含中文字形的字体文件",
-        if tried.is_empty() { "none".to_string() } else { tried.join(", ") }
+        if tried.is_empty() {
+            "none".to_string()
+        } else {
+            tried.join(", ")
+        }
     )))
 }
 
 fn load_font() -> Result<(Font, f32), SynthError> {
     let (bytes, index) = find_cjk_font()?;
-    let font = Font::from_bytes(&bytes[..], FontSettings {
-        collection_index: index,
-        ..Default::default()
-    })
-    .map_err(|e| SynthError::Font(format!("{e}")))?;
+    let font = Font::from_bytes(
+        &bytes[..],
+        FontSettings {
+            collection_index: index,
+            ..Default::default()
+        },
+    )
+    .map_err(|e| SynthError::Font(e.to_string()))?;
     Ok((font, 32.0))
 }
 
@@ -112,14 +122,26 @@ fn fill_circle(img: &mut RgbaImage, cx: i32, cy: i32, radius: i32, color: [u8; 3
             let dx = x - cx;
             let dy = y - cy;
             if dx * dx + dy * dy <= radius * radius {
-                img.put_pixel(x as u32, y as u32, Rgba([color[0], color[1], color[2], 255]));
+                img.put_pixel(
+                    x as u32,
+                    y as u32,
+                    Rgba([color[0], color[1], color[2], 255]),
+                );
             }
         }
     }
 }
 
 /// Draw text with the glyph's baseline at `baseline_y`.
-fn draw_text(img: &mut RgbaImage, font: &Font, text: &str, x: i32, baseline_y: i32, px: f32, color: [u8; 3]) {
+fn draw_text(
+    img: &mut RgbaImage,
+    font: &Font,
+    text: &str,
+    x: i32,
+    baseline_y: i32,
+    px: f32,
+    color: [u8; 3],
+) {
     let mut pen_x = x as f32;
     let (w, h) = (img.width() as i32, img.height() as i32);
     for ch in text.chars() {
@@ -144,7 +166,8 @@ fn draw_text(img: &mut RgbaImage, font: &Font, text: &str, x: i32, baseline_y: i
                 let a = alpha as f32 / 255.0;
                 let pixel = img.get_pixel_mut(px_x as u32, px_y as u32);
                 for i in 0..3 {
-                    pixel.0[i] = (pixel.0[i] as f32 * (1.0 - a) + color[i] as f32 * a).round() as u8;
+                    pixel.0[i] =
+                        (pixel.0[i] as f32 * (1.0 - a) + color[i] as f32 * a).round() as u8;
                 }
                 pixel.0[3] = 255;
             }
@@ -180,7 +203,15 @@ pub fn render_page(
         let y = top + idx as u32 * row_h;
         fill_rect(&mut img, 20, y, width - 20, y + 72, [255, 255, 255]);
         fill_circle(&mut img, 70, (y + 36) as i32, 22, [7, 193, 96]);
-        draw_text(&mut img, &font, line, 112, (y + 48) as i32, font_px, [26, 26, 26]);
+        draw_text(
+            &mut img,
+            &font,
+            line,
+            112,
+            (y + 48) as i32,
+            font_px,
+            [26, 26, 26],
+        );
         fill_rect(&mut img, 112, y + 72, width - 20, y + 73, [232, 232, 232]);
     }
     if let Some(parent) = path.parent() {
@@ -199,7 +230,11 @@ pub fn write_synthetic_contact_list(path: &Path, names: &[&str]) -> Result<PathB
 }
 
 /// Synthetic contact detail page with `键：值` rows.
-pub fn write_synthetic_contact_detail(path: &Path, title: &str, fields: &[(&str, &str)]) -> Result<PathBuf, SynthError> {
+pub fn write_synthetic_contact_detail(
+    path: &Path,
+    title: &str,
+    fields: &[(&str, &str)],
+) -> Result<PathBuf, SynthError> {
     let lines: Vec<String> = fields.iter().map(|(k, v)| format!("{k}：{v}")).collect();
     // Wider than the list page so long 备注 lines (name-company-title) are not
     // clipped at the right edge.

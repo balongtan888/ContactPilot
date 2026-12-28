@@ -20,7 +20,7 @@ use crate::llm::LlmClient;
 use crate::models::{
     new_id, utcnow, AuditEntry, CapabilityStatus, ContactProfile, ExecutionReport, FieldSource,
     ItemExecutionResult, OperationPreview, PermissionCapability, PermissionKind, PreviewItem,
-    RemarkRule, RemarkStatus, SourceType, TaskIntent, TaskPlan, TaskStatus, TagSuggestion,
+    RemarkRule, RemarkStatus, SourceType, TagSuggestion, TaskIntent, TaskPlan, TaskStatus,
 };
 use crate::ocr::OcrEngine;
 use crate::permissions::PermissionManager;
@@ -60,7 +60,11 @@ pub struct TaskEngine<'a> {
 }
 
 impl<'a> TaskEngine<'a> {
-    pub fn new(storage: &'a Storage, adapter: Box<dyn PlatformAdapter>, ocr: Box<dyn OcrEngine>) -> Self {
+    pub fn new(
+        storage: &'a Storage,
+        adapter: Box<dyn PlatformAdapter>,
+        ocr: Box<dyn OcrEngine>,
+    ) -> Self {
         Self {
             storage,
             adapter,
@@ -100,7 +104,9 @@ impl<'a> TaskEngine<'a> {
     }
 
     fn audit(&self, actor: &str, action: &str, entity: &str, entity_id: &str, detail: Value) {
-        let _ = self.storage.add_audit(actor, action, entity, entity_id, detail);
+        let _ = self
+            .storage
+            .add_audit(actor, action, entity, entity_id, detail);
     }
 
     // ------------------------------------------------------------------ planning
@@ -156,10 +162,7 @@ impl<'a> TaskEngine<'a> {
         }
         let approved = self.approve(&plan.id, approver)?;
         let report = self.execute(&approved.id, approver)?;
-        let final_plan = self
-            .storage
-            .get_task(&approved.id)?
-            .unwrap_or(approved);
+        let final_plan = self.storage.get_task(&approved.id)?.unwrap_or(approved);
         Ok((final_plan, Some(report)))
     }
 
@@ -177,7 +180,9 @@ impl<'a> TaskEngine<'a> {
         let contacts = self.storage.list_contacts(Some(self.adapter.platform()))?;
         let selected = self.select_contacts(&contacts, &plan.filters);
         if selected.is_empty() && !contacts.is_empty() {
-            preview.warnings.push("筛选条件下没有匹配的联系人（当前联系人库为空则请先执行 sync）".to_string());
+            preview
+                .warnings
+                .push("筛选条件下没有匹配的联系人（当前联系人库为空则请先执行 sync）".to_string());
         }
 
         match plan.intent {
@@ -191,9 +196,13 @@ impl<'a> TaskEngine<'a> {
                 for p in proposals {
                     let (status, reason) = match p.status {
                         RemarkStatus::Ok => ("pending".to_string(), p.reasons.join("；")),
-                        RemarkStatus::Unchanged => ("skip".to_string(), "备注已是目标值，无需修改".to_string()),
+                        RemarkStatus::Unchanged => {
+                            ("skip".to_string(), "备注已是目标值，无需修改".to_string())
+                        }
                         RemarkStatus::MissingName => ("skip".to_string(), p.reasons.join("；")),
-                        RemarkStatus::TooLong | RemarkStatus::Conflict | RemarkStatus::InvalidChars => {
+                        RemarkStatus::TooLong
+                        | RemarkStatus::Conflict
+                        | RemarkStatus::InvalidChars => {
                             ("blocked".to_string(), p.reasons.join("；"))
                         }
                     };
@@ -214,16 +223,20 @@ impl<'a> TaskEngine<'a> {
                     .params
                     .get("tags")
                     .and_then(|v| v.as_array())
-                    .map(|arr| arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
                     .unwrap_or_default();
                 if tags.is_empty() {
                     preview.warnings.push("未识别到要添加的标签".to_string());
                 }
                 for t in &tags {
                     if !self.tag_catalog.validate(t) {
-                        preview
-                            .warnings
-                            .push(format!("标签「{t}」不在标准标签体系中，将按原样写入（建议先加入标签库）"));
+                        preview.warnings.push(format!(
+                            "标签「{t}」不在标准标签体系中，将按原样写入（建议先加入标签库）"
+                        ));
                     }
                 }
                 for c in &selected {
@@ -272,14 +285,28 @@ impl<'a> TaskEngine<'a> {
                     .get("kind")
                     .and_then(|v| v.as_str())
                     .and_then(|k| PermissionKind::all().into_iter().find(|x| x.label() == k))
-                    .ok_or_else(|| EngineError::InvalidState("权限任务缺少有效的权限类型".to_string()))?;
-                let enabled = plan.params.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                    .ok_or_else(|| {
+                        EngineError::InvalidState("权限任务缺少有效的权限类型".to_string())
+                    })?;
+                let enabled = plan
+                    .params
+                    .get("enabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
                 self.probe_capabilities();
                 let platform = self.adapter.platform().to_string();
                 let app_version = self.adapter.app_version().to_string();
-                let gate = PermissionManager::new(self.storage).ensure_allowed(&platform, &app_version, kind);
+                let gate = PermissionManager::new(self.storage).ensure_allowed(
+                    &platform,
+                    &app_version,
+                    kind,
+                );
                 for c in &selected {
-                    let before = self.adapter.read_permission(&c.platform_key, kind).ok().flatten();
+                    let before = self
+                        .adapter
+                        .read_permission(&c.platform_key, kind)
+                        .ok()
+                        .flatten();
                     let (status, reason) = match &gate {
                         Err(e) => ("blocked".to_string(), e.clone()),
                         Ok(()) => {
@@ -288,7 +315,11 @@ impl<'a> TaskEngine<'a> {
                             } else {
                                 (
                                     "pending".to_string(),
-                                    format!("将「{}」设为{}", kind.label(), if enabled { "开启" } else { "关闭" }),
+                                    format!(
+                                        "将「{}」设为{}",
+                                        kind.label(),
+                                        if enabled { "开启" } else { "关闭" }
+                                    ),
                                 )
                             }
                         }
@@ -350,7 +381,11 @@ impl<'a> TaskEngine<'a> {
                 kind,
                 status,
                 evidence,
-                verified_at: if status == CapabilityStatus::Unknown { None } else { Some(utcnow()) },
+                verified_at: if status == CapabilityStatus::Unknown {
+                    None
+                } else {
+                    Some(utcnow())
+                },
             };
             let _ = PermissionManager::new(self.storage).record(&cap);
         }
@@ -368,14 +403,22 @@ impl<'a> TaskEngine<'a> {
             )));
         }
         if plan.preview_id.is_none() {
-            return Err(EngineError::InvalidState(format!("任务 {plan_id} 缺少操作预览")));
+            return Err(EngineError::InvalidState(format!(
+                "任务 {plan_id} 缺少操作预览"
+            )));
         }
         plan.status = TaskStatus::Approved;
         plan.approved_by = Some(approver.to_string());
         plan.approved_at = Some(utcnow());
         plan.updated_at = utcnow();
         self.storage.save_task(&plan)?;
-        self.audit(approver, "task.approved", "task", &plan.id, json!({"preview_id": plan.preview_id}));
+        self.audit(
+            approver,
+            "task.approved",
+            "task",
+            &plan.id,
+            json!({"preview_id": plan.preview_id}),
+        );
         Ok(plan)
     }
 
@@ -460,12 +503,19 @@ impl<'a> TaskEngine<'a> {
     }
 
     /// Re-run only the failed items of a `PartiallyCompleted` / `Failed` plan.
-    pub fn retry_failed(&mut self, plan_id: &str, actor: &str) -> Result<ExecutionReport, EngineError> {
+    pub fn retry_failed(
+        &mut self,
+        plan_id: &str,
+        actor: &str,
+    ) -> Result<ExecutionReport, EngineError> {
         let plan = self
             .storage
             .get_task(plan_id)?
             .ok_or_else(|| EngineError::NotFound(format!("task {plan_id}")))?;
-        if !matches!(plan.status, TaskStatus::PartiallyCompleted | TaskStatus::Failed) {
+        if !matches!(
+            plan.status,
+            TaskStatus::PartiallyCompleted | TaskStatus::Failed
+        ) {
             return Err(EngineError::InvalidState(format!(
                 "任务 {plan_id} 状态为 {:?}，只有 PartiallyCompleted / Failed 可以重试失败项",
                 plan.status
@@ -486,7 +536,11 @@ impl<'a> TaskEngine<'a> {
                 results.push(old.clone());
                 continue;
             }
-            match preview.items.iter().find(|i| i.contact_id == old.contact_id) {
+            match preview
+                .items
+                .iter()
+                .find(|i| i.contact_id == old.contact_id)
+            {
                 Some(item) => {
                     let result = match self.execute_item(item, plan_id, actor) {
                         Ok(r) => r,
@@ -592,21 +646,49 @@ impl<'a> TaskEngine<'a> {
         }
     }
 
-    fn execute_item(&mut self, item: &PreviewItem, plan_id: &str, actor: &str) -> Result<ItemExecutionResult, EngineError> {
+    fn execute_item(
+        &mut self,
+        item: &PreviewItem,
+        plan_id: &str,
+        actor: &str,
+    ) -> Result<ItemExecutionResult, EngineError> {
         match item.action.as_str() {
             "remark" => self.execute_remark_item(item, plan_id, actor),
             "tag" => self.execute_tag_item(item, actor),
             "permission" => self.execute_permission_item(item, actor),
-            other => Ok(self.failed_result(item, &item.contact_label, 0, format!("未知动作 `{other}`"), "failed")),
+            other => Ok(self.failed_result(
+                item,
+                &item.contact_label,
+                0,
+                format!("未知动作 `{other}`"),
+                "failed",
+            )),
         }
     }
 
-    fn execute_remark_item(&mut self, item: &PreviewItem, plan_id: &str, actor: &str) -> Result<ItemExecutionResult, EngineError> {
+    fn execute_remark_item(
+        &mut self,
+        item: &PreviewItem,
+        plan_id: &str,
+        actor: &str,
+    ) -> Result<ItemExecutionResult, EngineError> {
         let Some(target) = item.after.clone().filter(|s| !s.trim().is_empty()) else {
-            return Ok(self.failed_result(item, &item.contact_label, 0, "缺少目标备注".to_string(), "failed"));
+            return Ok(self.failed_result(
+                item,
+                &item.contact_label,
+                0,
+                "缺少目标备注".to_string(),
+                "failed",
+            ));
         };
         let Some(contact) = self.storage.get_contact(&item.contact_id)? else {
-            return Ok(self.failed_result(item, &item.contact_label, 0, "联系人不存在".to_string(), "failed"));
+            return Ok(self.failed_result(
+                item,
+                &item.contact_label,
+                0,
+                "联系人不存在".to_string(),
+                "failed",
+            ));
         };
         let label = contact.display_name();
         let platform_key = contact.platform_key.clone();
@@ -628,7 +710,8 @@ impl<'a> TaskEngine<'a> {
                             break;
                         }
                         Ok(other) => {
-                            last_err = Some(format!("回读校验失败：期望「{target}」，实际 {other:?}"));
+                            last_err =
+                                Some(format!("回读校验失败：期望「{target}」，实际 {other:?}"));
                         }
                         Err(e) => {
                             last_err = Some(format!("回读失败：{e}"));
@@ -647,8 +730,14 @@ impl<'a> TaskEngine<'a> {
                 fresh.updated_at = utcnow();
                 self.storage.upsert_contact(&mut fresh)?;
             }
-            self.storage
-                .add_remark_history(&item.contact_id, before.as_deref(), Some(&target), Some(plan_id), actor, "applied")?;
+            self.storage.add_remark_history(
+                &item.contact_id,
+                before.as_deref(),
+                Some(&target),
+                Some(plan_id),
+                actor,
+                "applied",
+            )?;
             self.audit(
                 actor,
                 "remark.applied",
@@ -668,8 +757,14 @@ impl<'a> TaskEngine<'a> {
                 detail: "applied".to_string(),
             })
         } else if applied {
-            self.storage
-                .add_remark_history(&item.contact_id, before.as_deref(), Some(&target), Some(plan_id), actor, "unverified")?;
+            self.storage.add_remark_history(
+                &item.contact_id,
+                before.as_deref(),
+                Some(&target),
+                Some(plan_id),
+                actor,
+                "unverified",
+            )?;
             self.audit(
                 actor,
                 "remark.unverified",
@@ -689,8 +784,14 @@ impl<'a> TaskEngine<'a> {
                 detail: "applied_unverified".to_string(),
             })
         } else {
-            self.storage
-                .add_remark_history(&item.contact_id, before.as_deref(), None, Some(plan_id), actor, "failed")?;
+            self.storage.add_remark_history(
+                &item.contact_id,
+                before.as_deref(),
+                None,
+                Some(plan_id),
+                actor,
+                "failed",
+            )?;
             self.audit(
                 actor,
                 "remark.failed",
@@ -708,18 +809,38 @@ impl<'a> TaskEngine<'a> {
         }
     }
 
-    fn execute_tag_item(&mut self, item: &PreviewItem, actor: &str) -> Result<ItemExecutionResult, EngineError> {
+    fn execute_tag_item(
+        &mut self,
+        item: &PreviewItem,
+        actor: &str,
+    ) -> Result<ItemExecutionResult, EngineError> {
         let tags: Vec<String> = item
             .payload
             .get("tags")
             .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
             .unwrap_or_default();
         if tags.is_empty() {
-            return Ok(self.failed_result(item, &item.contact_label, 0, "缺少要添加的标签".to_string(), "failed"));
+            return Ok(self.failed_result(
+                item,
+                &item.contact_label,
+                0,
+                "缺少要添加的标签".to_string(),
+                "failed",
+            ));
         }
         let Some(mut contact) = self.storage.get_contact(&item.contact_id)? else {
-            return Ok(self.failed_result(item, &item.contact_label, 0, "联系人不存在".to_string(), "failed"));
+            return Ok(self.failed_result(
+                item,
+                &item.contact_label,
+                0,
+                "联系人不存在".to_string(),
+                "failed",
+            ));
         };
         let label = contact.display_name();
         let applied = apply_tags(&mut contact, &tags, &self.tag_catalog);
@@ -749,23 +870,45 @@ impl<'a> TaskEngine<'a> {
         })
     }
 
-    fn execute_permission_item(&mut self, item: &PreviewItem, actor: &str) -> Result<ItemExecutionResult, EngineError> {
+    fn execute_permission_item(
+        &mut self,
+        item: &PreviewItem,
+        actor: &str,
+    ) -> Result<ItemExecutionResult, EngineError> {
         let Some(kind) = item
             .payload
             .get("kind")
             .and_then(|v| v.as_str())
             .and_then(|k| PermissionKind::all().into_iter().find(|x| x.label() == k))
         else {
-            return Ok(self.failed_result(item, &item.contact_label, 0, "缺少有效的权限类型".to_string(), "failed"));
+            return Ok(self.failed_result(
+                item,
+                &item.contact_label,
+                0,
+                "缺少有效的权限类型".to_string(),
+                "failed",
+            ));
         };
-        let enabled = item.payload.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+        let enabled = item
+            .payload
+            .get("enabled")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
         let platform = self.adapter.platform().to_string();
         let app_version = self.adapter.app_version().to_string();
-        if let Err(reason) = PermissionManager::new(self.storage).ensure_allowed(&platform, &app_version, kind) {
+        if let Err(reason) =
+            PermissionManager::new(self.storage).ensure_allowed(&platform, &app_version, kind)
+        {
             return Ok(self.failed_result(item, &item.contact_label, 0, reason, "blocked"));
         }
         let Some(contact) = self.storage.get_contact(&item.contact_id)? else {
-            return Ok(self.failed_result(item, &item.contact_label, 0, "联系人不存在".to_string(), "failed"));
+            return Ok(self.failed_result(
+                item,
+                &item.contact_label,
+                0,
+                "联系人不存在".to_string(),
+                "failed",
+            ));
         };
         let label = contact.display_name();
         let platform_key = contact.platform_key.clone();
@@ -786,7 +929,8 @@ impl<'a> TaskEngine<'a> {
                             break;
                         }
                         Ok(other) => {
-                            last_err = Some(format!("权限回读校验失败：期望 {enabled}，实际 {other:?}"));
+                            last_err =
+                                Some(format!("权限回读校验失败：期望 {enabled}，实际 {other:?}"));
                         }
                         Err(e) => {
                             last_err = Some(format!("权限回读失败：{e}"));
@@ -845,7 +989,10 @@ impl<'a> TaskEngine<'a> {
                     .map(contact_summary)
                     .collect();
                 let count = rows.len();
-                (count, json!({"intent": "find_no_remark", "count": count, "contacts": rows}))
+                (
+                    count,
+                    json!({"intent": "find_no_remark", "count": count, "contacts": rows}),
+                )
             }
             TaskIntent::FindByCompany => {
                 let mut groups: BTreeMap<String, Vec<Value>> = BTreeMap::new();
@@ -869,7 +1016,11 @@ impl<'a> TaskEngine<'a> {
                 )
             }
             TaskIntent::FindStale => {
-                let days = plan.params.get("days").and_then(|v| v.as_i64()).unwrap_or(90);
+                let days = plan
+                    .params
+                    .get("days")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(90);
                 let today = Utc::now().date_naive();
                 let mut rows: Vec<Value> = Vec::new();
                 for c in &selected {
@@ -917,11 +1068,30 @@ impl<'a> TaskEngine<'a> {
     /// Apply filter JSON to contacts. Supported filters: `company` (substring),
     /// `same_company` (must have a company), `tag` (by tag or textual match),
     /// `category` (any tag in that catalog category). Empty filters = all.
-    pub fn select_contacts(&self, contacts: &[ContactProfile], filters: &Value) -> Vec<ContactProfile> {
-        let company = filters.get("company").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
-        let tag = filters.get("tag").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
-        let category = filters.get("category").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty());
-        let same_company = filters.get("same_company").and_then(|v| v.as_bool()).unwrap_or(false);
+    pub fn select_contacts(
+        &self,
+        contacts: &[ContactProfile],
+        filters: &Value,
+    ) -> Vec<ContactProfile> {
+        let company = filters
+            .get("company")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty());
+        let tag = filters
+            .get("tag")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty());
+        let category = filters
+            .get("category")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty());
+        let same_company = filters
+            .get("same_company")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         contacts
             .iter()
             .filter(|c| {
@@ -982,7 +1152,11 @@ impl<'a> TaskEngine<'a> {
         if needle.is_empty() {
             return false;
         }
-        if contact.field_value("industry").map(|v| v.to_lowercase().contains(&needle)).unwrap_or(false) {
+        if contact
+            .field_value("industry")
+            .map(|v| v.to_lowercase().contains(&needle))
+            .unwrap_or(false)
+        {
             return true;
         }
         contact.searchable_text().to_lowercase().contains(&needle)
@@ -996,7 +1170,9 @@ impl<'a> TaskEngine<'a> {
         let scanned = self.adapter.scan_contacts(self.ocr.as_mut())?;
         let mut count = 0usize;
         for observed in &scanned {
-            let existing = self.storage.get_contact_by_key(&observed.platform, &observed.platform_key)?;
+            let existing = self
+                .storage
+                .get_contact_by_key(&observed.platform, &observed.platform_key)?;
             let mut merged = merge_observed(existing, observed);
             self.storage.upsert_contact(&mut merged)?;
             count += 1;
@@ -1012,7 +1188,10 @@ impl<'a> TaskEngine<'a> {
     }
 
     /// Re-read a single contact from the platform and merge the observation.
-    pub fn refresh_contact(&mut self, contact_id: &str) -> Result<Option<ContactProfile>, EngineError> {
+    pub fn refresh_contact(
+        &mut self,
+        contact_id: &str,
+    ) -> Result<Option<ContactProfile>, EngineError> {
         let contact = self
             .storage
             .get_contact(contact_id)?
@@ -1035,7 +1214,12 @@ impl<'a> TaskEngine<'a> {
             .ok_or_else(|| EngineError::NotFound(format!("contact {contact_id}")))?;
         let mut out = self.tag_catalog.suggest(&contact);
         if let Some(llm) = &self.llm {
-            let names: Vec<String> = self.tag_catalog.tags().iter().map(|t| t.name.clone()).collect();
+            let names: Vec<String> = self
+                .tag_catalog
+                .tags()
+                .iter()
+                .map(|t| t.name.clone())
+                .collect();
             if let Ok(suggestions) = llm.suggest_tags(&contact, &names) {
                 for mut s in suggestions {
                     if let Some(def) = self.tag_catalog.resolve(&s.tag) {
@@ -1052,7 +1236,12 @@ impl<'a> TaskEngine<'a> {
     }
 
     /// Human accepts a suggested tag (candidate → confirmed local tag).
-    pub fn accept_tag(&mut self, contact_id: &str, tag: &str, actor: &str) -> Result<ContactProfile, EngineError> {
+    pub fn accept_tag(
+        &mut self,
+        contact_id: &str,
+        tag: &str,
+        actor: &str,
+    ) -> Result<ContactProfile, EngineError> {
         let Some(mut contact) = self.storage.get_contact(contact_id)? else {
             return Err(EngineError::NotFound(format!("contact {contact_id}")));
         };
@@ -1106,7 +1295,10 @@ impl<'a> TaskEngine<'a> {
 
     /// Optional LLM-based candidate extraction. Results are stored only as
     /// candidates on unverified fields (never as facts).
-    pub fn extract_candidates_with_llm(&mut self, contact_id: &str) -> Result<BTreeMap<String, crate::extract::ExtractedField>, EngineError> {
+    pub fn extract_candidates_with_llm(
+        &mut self,
+        contact_id: &str,
+    ) -> Result<BTreeMap<String, crate::extract::ExtractedField>, EngineError> {
         let Some(llm) = self.llm.clone() else {
             return Err(EngineError::Other("LLM 未配置".to_string()));
         };
@@ -1114,7 +1306,9 @@ impl<'a> TaskEngine<'a> {
             return Err(EngineError::NotFound(format!("contact {contact_id}")));
         };
         let text = contact.searchable_text();
-        let fields = llm.extract_fields(&text).map_err(|e| EngineError::Other(e.to_string()))?;
+        let fields = llm
+            .extract_fields(&text)
+            .map_err(|e| EngineError::Other(e.to_string()))?;
         for (key, ef) in &fields {
             if !crate::models::PROFILE_FIELD_KEYS.contains(&key.as_str()) {
                 continue;

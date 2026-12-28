@@ -6,7 +6,7 @@
 //! merge could look like.
 
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::models::{ContactProfile, PROFILE_FIELD_KEYS};
 
@@ -178,7 +178,10 @@ fn build_merge_preview(members: &[&ContactProfile]) -> MergePreview {
 
 /// Finds candidate duplicate contacts. `include_merge_preview` adds a
 /// read-only merge proposal per group (fills missing fields from the group).
-pub fn find_duplicates(contacts: &[ContactProfile], include_merge_preview: bool) -> DuplicateReport {
+pub fn find_duplicates(
+    contacts: &[ContactProfile],
+    include_merge_preview: bool,
+) -> DuplicateReport {
     let n = contacts.len();
     let mut uf = UnionFind::new(n);
     // (i, j, reason, confidence)
@@ -242,9 +245,17 @@ pub fn find_duplicates(contacts: &[ContactProfile], include_merge_preview: bool)
     }
 
     let mut components: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let mut root_of: Vec<usize> = Vec::with_capacity(n);
     for i in 0..n {
         let root = uf.find(i);
+        root_of.push(root);
         components.entry(root).or_default().push(i);
+    }
+    // Bucket edges by final component root once: O(edges) instead of scanning
+    // every edge once per duplicate group (quadratic when many groups exist).
+    let mut edges_by_root: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (idx, (i, _j, _reason, _conf)) in edges.iter().enumerate() {
+        edges_by_root.entry(root_of[*i]).or_default().push(idx);
     }
     let mut groups: Vec<DuplicateGroup> = Vec::new();
     for (root, mut members) in components {
@@ -253,18 +264,17 @@ pub fn find_duplicates(contacts: &[ContactProfile], include_merge_preview: bool)
         }
         let mut reasons: BTreeSet<&'static str> = BTreeSet::new();
         let mut confidence: f32 = 0.0;
-        for (i, j, reason, conf) in &edges {
-            if uf.find(*i) == root && uf.find(*j) == root {
-                reasons.insert(reason);
+        if let Some(indices) = edges_by_root.get(&root) {
+            for &edge_idx in indices {
+                let (_i, _j, reason, conf) = &edges[edge_idx];
+                reasons.insert(*reason);
                 if *conf > confidence {
                     confidence = *conf;
                 }
             }
         }
-        let mut contacts_out: Vec<DuplicateContact> = members
-            .iter()
-            .map(|&i| summary(&contacts[i]))
-            .collect();
+        let mut contacts_out: Vec<DuplicateContact> =
+            members.iter().map(|&i| summary(&contacts[i])).collect();
         contacts_out.sort_by(|a, b| a.id.cmp(&b.id));
         members.sort_by(|&a, &b| contacts[a].id.cmp(&contacts[b].id));
         let merge_preview = if include_merge_preview {
@@ -362,7 +372,10 @@ mod tests {
         b.tags = vec!["重庆".into()];
         let r = find_duplicates(&[a, b], true);
         let merged = r.groups[0].merge_preview.as_ref().unwrap();
-        assert_eq!(merged.fields.get("company").map(String::as_str), Some("甲单位"));
+        assert_eq!(
+            merged.fields.get("company").map(String::as_str),
+            Some("甲单位")
+        );
         assert_eq!(merged.tags, vec!["客户".to_string(), "重庆".to_string()]);
     }
 

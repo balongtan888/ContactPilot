@@ -105,11 +105,13 @@ impl McpStdioClient {
         let command_owned = command.to_string();
         let args_owned: Vec<String> = args.to_vec();
         let client = runtime.block_on(async move {
-            let transport = TokioChildProcess::new(tokio::process::Command::new(&command_owned).configure(|cmd| {
-                for arg in &args_owned {
-                    cmd.arg(arg);
-                }
-            }))?;
+            let transport = TokioChildProcess::new(
+                tokio::process::Command::new(&command_owned).configure(|cmd| {
+                    for arg in &args_owned {
+                        cmd.arg(arg);
+                    }
+                }),
+            )?;
             match tokio::time::timeout(timeout, ().serve(transport)).await {
                 Ok(Ok(client)) => Ok(client),
                 Ok(Err(e)) => Err(McpError::Protocol(format!("mcp initialize failed: {e}"))),

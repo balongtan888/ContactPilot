@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use regex::Regex;
 
-use crate::models::{ContactField, ContactProfile, RemarkProposal, RemarkRule, RemarkStatus, SourceType};
+use crate::models::{
+    ContactField, ContactProfile, RemarkProposal, RemarkRule, RemarkStatus, SourceType,
+};
 
 fn build_vars(contact: &ContactProfile) -> BTreeMap<String, String> {
     let mut vars: BTreeMap<String, String> = BTreeMap::new();
@@ -28,7 +30,9 @@ fn build_vars(contact: &ContactProfile) -> BTreeMap<String, String> {
     if let Some(v) = text(contact.field_value("email")) {
         vars.insert("email".into(), v);
     }
-    if let Some(v) = text(contact.field_value("relationship")).or_else(|| relation_text(&contact.relation)) {
+    if let Some(v) =
+        text(contact.field_value("relationship")).or_else(|| relation_text(&contact.relation))
+    {
         vars.insert("relationship".into(), v);
     }
     if let Some(v) = text(contact.nickname.value.as_deref()) {
@@ -53,7 +57,10 @@ fn is_personal(contact: &ContactProfile) -> bool {
     // `relationship` field value (e.g. "朋友") is just data that the normal
     // template / fallback chain can use.
     let rel = contact.relation.trim().to_lowercase();
-    matches!(rel.as_str(), "personal" | "friend" | "colleague" | "classmate" | "family" | "teacher")
+    matches!(
+        rel.as_str(),
+        "personal" | "friend" | "colleague" | "classmate" | "family" | "teacher"
+    )
 }
 
 const MISSING: &str = "\u{0}";
@@ -252,7 +259,9 @@ pub fn apply_conflict_checks(profiles: &[ContactProfile], proposals: &mut [Remar
         if p.status != RemarkStatus::Ok {
             continue;
         }
-        let Some(value) = p.proposed_remark.clone() else { continue };
+        let Some(value) = p.proposed_remark.clone() else {
+            continue;
+        };
         if let Some(owner) = existing.get(&value) {
             if *owner != p.contact_id {
                 p.status = RemarkStatus::Conflict;
@@ -269,7 +278,8 @@ pub fn apply_conflict_checks(profiles: &[ContactProfile], proposals: &mut [Remar
 
 /// Propose remarks for a batch of contacts, then run conflict checks.
 pub fn propose_batch(profiles: &[ContactProfile], rule: &RemarkRule) -> Vec<RemarkProposal> {
-    let mut proposals: Vec<RemarkProposal> = profiles.iter().map(|c| propose_remark(c, rule)).collect();
+    let mut proposals: Vec<RemarkProposal> =
+        profiles.iter().map(|c| propose_remark(c, rule)).collect();
     apply_conflict_checks(profiles, &mut proposals);
     proposals
 }

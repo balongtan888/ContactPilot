@@ -15,7 +15,18 @@ use crate::platform::{
 pub const PLATFORM: &str = "wechat_android";
 const WECHAT_PACKAGE: &str = "com.tencent.mm";
 const LIST_CHROME: [&str; 12] = [
-    "微信", "通讯录", "发现", "我", "搜索", "新的朋友", "群聊", "标签", "公众号", "朋友圈", "视频号", "扫一扫",
+    "微信",
+    "通讯录",
+    "发现",
+    "我",
+    "搜索",
+    "新的朋友",
+    "群聊",
+    "标签",
+    "公众号",
+    "朋友圈",
+    "视频号",
+    "扫一扫",
 ];
 
 pub struct WeChatAndroid {
@@ -75,12 +86,17 @@ impl WeChatAndroid {
 
         // Detail detection trusts the UI hierarchy only; stray OCR lines on a
         // list screen must never flip the scene.
-        let detail_like = node_texts
-            .iter()
-            .any(|t| t.contains("朋友权限") || t.starts_with("备注：") || t.starts_with("备注:") || t == "备注");
+        let detail_like = node_texts.iter().any(|t| {
+            t.contains("朋友权限")
+                || t.starts_with("备注：")
+                || t.starts_with("备注:")
+                || t == "备注"
+        });
         if detail_like {
             let name = extract_name_candidate(&node_texts).or_else(|| {
-                extract_from_text(&texts.join("\n")).get("name").map(|f| f.value.clone())
+                extract_from_text(&texts.join("\n"))
+                    .get("name")
+                    .map(|f| f.value.clone())
             });
             if let Some(name) = name {
                 let profile = profile_from_observed_text(
@@ -97,7 +113,9 @@ impl WeChatAndroid {
 
         let mut candidates: Vec<String> = Vec::new();
         for node in &wechat_nodes {
-            let Some(raw) = node.display_text() else { continue };
+            let Some(raw) = node.display_text() else {
+                continue;
+            };
             let text = raw.trim();
             if !is_contact_candidate(text, node) {
                 continue;
@@ -113,7 +131,7 @@ impl WeChatAndroid {
                     PLATFORM,
                     name,
                     name,
-                    &[name.clone()],
+                    std::slice::from_ref(name),
                     ObservationChannel::Uia,
                     "wechat_android contact list (uiautomator dump)",
                 )
@@ -162,11 +180,18 @@ fn is_contact_candidate(text: &str, node: &UiNode) -> bool {
     if text.chars().count() < 2 || text.chars().count() > 24 {
         return false;
     }
-    if LIST_CHROME.contains(&text) || text.contains('：') || text.contains(':') || text.starts_with("备注") {
+    if LIST_CHROME.contains(&text)
+        || text.contains('：')
+        || text.contains(':')
+        || text.starts_with("备注")
+    {
         return false;
     }
     let rid = node.resource_id.to_lowercase();
-    let hint = rid.contains("contact") || rid.contains("friend") || rid.contains("nickname") || rid.contains("tv_name");
+    let hint = rid.contains("contact")
+        || rid.contains("friend")
+        || rid.contains("nickname")
+        || rid.contains("tv_name");
     hint || (node.clickable && (is_likely_person_name(text) || text.chars().count() >= 2))
 }
 
@@ -179,19 +204,22 @@ impl PlatformAdapter for WeChatAndroid {
         &self.app_version
     }
 
-    fn scan_contacts(&mut self, ocr: &mut dyn OcrEngine) -> Result<Vec<ContactProfile>, PlatformError> {
+    fn scan_contacts(
+        &mut self,
+        ocr: &mut dyn OcrEngine,
+    ) -> Result<Vec<ContactProfile>, PlatformError> {
         let xml = self.adb.dump_ui()?;
         let nodes = parse_ui_xml(&xml)?;
         let shot_path = self.next_shot_path();
         let png = self.adb.screencap(&shot_path)?;
-        let ocr_result: OcrResult = match ocr.recognize(&png) {
-            Ok(result) => result,
-            Err(_) => OcrResult::default(),
-        };
+        let ocr_result: OcrResult = ocr.recognize(&png).unwrap_or_default();
         Ok(self.scan_from_nodes(&nodes, &ocr_result.texts()))
     }
 
-    fn refresh_contact(&mut self, platform_key: &str) -> Result<Option<ContactProfile>, PlatformError> {
+    fn refresh_contact(
+        &mut self,
+        platform_key: &str,
+    ) -> Result<Option<ContactProfile>, PlatformError> {
         let xml = self.adb.dump_ui()?;
         let nodes = parse_ui_xml(&xml)?;
         Ok(self
@@ -210,11 +238,20 @@ impl PlatformAdapter for WeChatAndroid {
         ))
     }
 
-    fn set_permission(&mut self, _platform_key: &str, _kind: PermissionKind, _enabled: bool) -> Result<(), PlatformError> {
+    fn set_permission(
+        &mut self,
+        _platform_key: &str,
+        _kind: PermissionKind,
+        _enabled: bool,
+    ) -> Result<(), PlatformError> {
         Err(self.guard("设置好友权限"))
     }
 
-    fn read_permission(&mut self, _platform_key: &str, _kind: PermissionKind) -> Result<Option<bool>, PlatformError> {
+    fn read_permission(
+        &mut self,
+        _platform_key: &str,
+        _kind: PermissionKind,
+    ) -> Result<Option<bool>, PlatformError> {
         Err(PlatformError::NotImplemented(
             "WeChatAndroid 未实现权限状态读取（需要真机 UI 验证）".into(),
         ))

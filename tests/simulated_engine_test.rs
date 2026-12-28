@@ -60,18 +60,36 @@ fn end_to_end_batch_remark_preview_approve_execute_verify() {
     assert_eq!(preview.counts.get("skip"), Some(&4));
     assert_eq!(preview.counts.get("blocked"), None);
     assert!(preview.requires_confirmation);
-    let item_zhang = preview.items.iter().find(|i| i.contact_label == "张伟").unwrap();
+    let item_zhang = preview
+        .items
+        .iter()
+        .find(|i| i.contact_label == "张伟")
+        .unwrap();
     assert_eq!(item_zhang.status, "pending");
     assert_eq!(item_zhang.before, None);
-    assert_eq!(item_zhang.after.as_deref(), Some("张伟-重庆某某机器人科技有限公司-采购经理"));
-    let item_chen = preview.items.iter().find(|i| i.contact_label == "陈静").unwrap();
+    assert_eq!(
+        item_zhang.after.as_deref(),
+        Some("张伟-重庆某某机器人科技有限公司-采购经理")
+    );
+    let item_chen = preview
+        .items
+        .iter()
+        .find(|i| i.contact_label == "陈静")
+        .unwrap();
     assert_eq!(item_chen.after.as_deref(), Some("陈静-个人朋友"));
-    let item_lina = preview.items.iter().find(|i| i.contact_label == "李娜").unwrap();
+    let item_lina = preview
+        .items
+        .iter()
+        .find(|i| i.contact_label == "李娜")
+        .unwrap();
     assert_eq!(item_lina.status, "skip");
 
     // 2. execute before approval must be refused.
     let err = engine.execute(&plan.id, "tester").unwrap_err();
-    assert!(matches!(err, EngineError::InvalidState(_)), "unexpected error: {err}");
+    assert!(
+        matches!(err, EngineError::InvalidState(_)),
+        "unexpected error: {err}"
+    );
 
     // 3. approve → execute.
     let approved = engine.approve(&plan.id, "tester").unwrap();
@@ -90,16 +108,31 @@ fn end_to_end_batch_remark_preview_approve_execute_verify() {
 
     // 4. local database reflects the verified remark + history + audit.
     let contacts = storage.list_contacts(Some("wechat_sim")).unwrap();
-    let zhang = contacts.iter().find(|c| c.display_name() == "张伟").unwrap();
-    assert_eq!(zhang.remark.value.as_deref(), Some("张伟-重庆某某机器人科技有限公司-采购经理"));
+    let zhang = contacts
+        .iter()
+        .find(|c| c.display_name() == "张伟")
+        .unwrap();
+    assert_eq!(
+        zhang.remark.value.as_deref(),
+        Some("张伟-重庆某某机器人科技有限公司-采购经理")
+    );
     assert!(zhang.remark.verified);
-    assert_eq!(zhang.remark.source.as_ref().unwrap().source_type, SourceType::User);
+    assert_eq!(
+        zhang.remark.source.as_ref().unwrap().source_type,
+        SourceType::User
+    );
     let history = storage.list_remark_history(Some(&zhang.id)).unwrap();
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].status, "applied");
-    assert_eq!(history[0].new_remark.as_deref(), Some("张伟-重庆某某机器人科技有限公司-采购经理"));
+    assert_eq!(
+        history[0].new_remark.as_deref(),
+        Some("张伟-重庆某某机器人科技有限公司-采购经理")
+    );
     assert_eq!(history[0].task_id.as_deref(), Some(plan.id.as_str()));
-    let chen = contacts.iter().find(|c| c.display_name() == "陈静").unwrap();
+    let chen = contacts
+        .iter()
+        .find(|c| c.display_name() == "陈静")
+        .unwrap();
     assert_eq!(chen.remark.value.as_deref(), Some("陈静-个人朋友"));
 
     let audit = storage.list_audit(100, None).unwrap();
@@ -107,13 +140,27 @@ fn end_to_end_batch_remark_preview_approve_execute_verify() {
     assert!(actions.contains(&"preview.created"));
     assert!(actions.contains(&"task.approved"));
     assert!(actions.contains(&"task.executed"));
-    assert_eq!(actions.iter().filter(|a| **a == "remark.applied").count(), 4);
+    assert_eq!(
+        actions.iter().filter(|a| **a == "remark.applied").count(),
+        4
+    );
 
     // 5. platform side (simulated state file) actually changed + action log.
     let state = read_sim_state(&state_path);
-    let zhang_sim = state.contacts.iter().find(|c| c.id == "wx_zhangwei").unwrap();
-    assert_eq!(zhang_sim.remark.as_deref(), Some("张伟-重庆某某机器人科技有限公司-采购经理"));
-    let set_remark_calls = state.actions.iter().filter(|a| a["action"] == "set_remark").count();
+    let zhang_sim = state
+        .contacts
+        .iter()
+        .find(|c| c.id == "wx_zhangwei")
+        .unwrap();
+    assert_eq!(
+        zhang_sim.remark.as_deref(),
+        Some("张伟-重庆某某机器人科技有限公司-采购经理")
+    );
+    let set_remark_calls = state
+        .actions
+        .iter()
+        .filter(|a| a["action"] == "set_remark")
+        .count();
     assert_eq!(set_remark_calls, 4);
 
     // 6. a second run is a no-op (all Unchanged → skip).
@@ -138,8 +185,19 @@ fn rejected_preview_never_touches_the_platform() {
     assert!(matches!(err, EngineError::InvalidState(_)));
 
     let state = read_sim_state(&state_path);
-    assert!(!state.actions.iter().any(|a| a["action"].as_str().unwrap_or("").starts_with("set_")));
-    assert_eq!(state.contacts.iter().find(|c| c.id == "wx_zhangwei").unwrap().remark, None);
+    assert!(!state
+        .actions
+        .iter()
+        .any(|a| a["action"].as_str().unwrap_or("").starts_with("set_")));
+    assert_eq!(
+        state
+            .contacts
+            .iter()
+            .find(|c| c.id == "wx_zhangwei")
+            .unwrap()
+            .remark,
+        None
+    );
     // reject cannot be approved afterwards
     assert!(engine.approve(&plan.id, "tester").is_err());
 }
@@ -151,7 +209,9 @@ fn transient_failures_are_retried_then_recovered_by_retry_failed() {
     let storage = Storage::open(":memory:").unwrap();
     let state = SimState {
         contacts: demo::demo_contacts(),
-        fail_next: [("remark:wx_zhangwei".to_string(), 5u32)].into_iter().collect(),
+        fail_next: [("remark:wx_zhangwei".to_string(), 5u32)]
+            .into_iter()
+            .collect(),
         ..Default::default()
     };
     std::fs::write(&state_path, serde_json::to_string_pretty(&state).unwrap()).unwrap();
@@ -168,19 +228,38 @@ fn transient_failures_are_retried_then_recovered_by_retry_failed() {
     assert_eq!(report1.verified, 3);
     let failed_item = report1.results.iter().find(|r| !r.success).unwrap();
     assert_eq!(failed_item.contact_label, "张伟");
-    assert!(failed_item.error.as_deref().unwrap_or("").contains("simulated transient failure"));
-    assert_eq!(failed_item.attempts, 3, "1 initial attempt + max_retries(2)");
-    assert_eq!(storage.get_task(&plan.id).unwrap().unwrap().status, TaskStatus::PartiallyCompleted);
+    assert!(failed_item
+        .error
+        .as_deref()
+        .unwrap_or("")
+        .contains("simulated transient failure"));
+    assert_eq!(
+        failed_item.attempts, 3,
+        "1 initial attempt + max_retries(2)"
+    );
+    assert_eq!(
+        storage.get_task(&plan.id).unwrap().unwrap().status,
+        TaskStatus::PartiallyCompleted
+    );
 
     // retry only the failed item; remaining injected failures = 2 → succeeds on 3rd attempt.
     let report2 = engine.retry_failed(&plan.id, "tester").unwrap();
     assert_eq!(report2.succeeded, 4);
     assert_eq!(report2.failed, 0);
     assert_eq!(report2.verified, 4);
-    assert_eq!(storage.get_task(&plan.id).unwrap().unwrap().status, TaskStatus::Completed);
+    assert_eq!(
+        storage.get_task(&plan.id).unwrap().unwrap().status,
+        TaskStatus::Completed
+    );
     let state_after = read_sim_state(&state_path);
     assert_eq!(
-        state_after.contacts.iter().find(|c| c.id == "wx_zhangwei").unwrap().remark.as_deref(),
+        state_after
+            .contacts
+            .iter()
+            .find(|c| c.id == "wx_zhangwei")
+            .unwrap()
+            .remark
+            .as_deref(),
         Some("张伟-重庆某某机器人科技有限公司-采购经理")
     );
     let failed_history: Vec<_> = storage
@@ -246,8 +325,26 @@ fn permission_task_gated_and_verified_on_simulated_platform() {
     assert_eq!(report3.succeeded, 2);
     assert_eq!(report3.verified, 2);
     let state = read_sim_state(&state_path);
-    assert_eq!(state.contacts.iter().find(|c| c.id == "wx_lina").unwrap().permissions.get("消息免打扰"), Some(&false));
-    assert_eq!(state.contacts.iter().find(|c| c.id == "wx_zhangwei").unwrap().permissions.get("消息免打扰"), Some(&true));
+    assert_eq!(
+        state
+            .contacts
+            .iter()
+            .find(|c| c.id == "wx_lina")
+            .unwrap()
+            .permissions
+            .get("消息免打扰"),
+        Some(&false)
+    );
+    assert_eq!(
+        state
+            .contacts
+            .iter()
+            .find(|c| c.id == "wx_zhangwei")
+            .unwrap()
+            .permissions
+            .get("消息免打扰"),
+        Some(&true)
+    );
 }
 
 #[test]
@@ -265,7 +362,11 @@ fn batch_tag_from_industry_classification() {
     assert_eq!(preview.items.len(), 3);
     assert_eq!(preview.counts.get("pending"), Some(&1));
     assert_eq!(preview.counts.get("skip"), Some(&2));
-    let pending = preview.items.iter().find(|i| i.status == "pending").unwrap();
+    let pending = preview
+        .items
+        .iter()
+        .find(|i| i.status == "pending")
+        .unwrap();
     assert_eq!(pending.contact_label, "张伟");
     assert_eq!(pending.after.as_deref(), Some("机器人"));
 
@@ -274,11 +375,16 @@ fn batch_tag_from_industry_classification() {
     assert_eq!(report.succeeded, 1);
     assert_eq!(report.verified, 1);
     assert_eq!(report.skipped, 2);
-    let zhang = storage.get_contact(&contact_id_by_name(&storage, "张伟")).unwrap().unwrap();
+    let zhang = storage
+        .get_contact(&contact_id_by_name(&storage, "张伟"))
+        .unwrap()
+        .unwrap();
     assert!(zhang.tags.contains(&"机器人".to_string()));
 
     // quoted new tag + tag filter selects only the supplier 王强
-    let plan2 = engine.submit("将供应商联系人批量添加标签「待激活」").unwrap();
+    let plan2 = engine
+        .submit("将供应商联系人批量添加标签「待激活」")
+        .unwrap();
     let preview2 = storage.get_preview(&plan2.id).unwrap().unwrap();
     assert_eq!(preview2.items.len(), 1);
     assert_eq!(preview2.items[0].contact_label, "王强");
@@ -286,11 +392,17 @@ fn batch_tag_from_industry_classification() {
     engine.approve(&plan2.id, "tester").unwrap();
     let report2 = engine.execute(&plan2.id, "tester").unwrap();
     assert_eq!(report2.succeeded, 1);
-    let wang = storage.get_contact(&preview2.items[0].contact_id).unwrap().unwrap();
+    let wang = storage
+        .get_contact(&preview2.items[0].contact_id)
+        .unwrap()
+        .unwrap();
     assert!(wang.tags.contains(&"待激活".to_string()) && wang.tags.contains(&"供应商".to_string()));
     // tag writes are local-only: no platform write actions were logged.
     let state = read_sim_state(&state_path);
-    assert!(!state.actions.iter().any(|a| a["action"].as_str().unwrap_or("").starts_with("set_")));
+    assert!(!state
+        .actions
+        .iter()
+        .any(|a| a["action"].as_str().unwrap_or("").starts_with("set_")));
 }
 
 #[test]
@@ -314,7 +426,10 @@ fn read_only_queries_finish_immediately_and_never_write() {
         .iter()
         .map(|c| c["name"].as_str().unwrap().to_string())
         .collect();
-    let expected: BTreeSet<String> = ["张伟", "陈静", "赵磊", "周明"].iter().map(|s| s.to_string()).collect();
+    let expected: BTreeSet<String> = ["张伟", "陈静", "赵磊", "周明"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     assert_eq!(names, expected);
     assert!(storage.get_preview(&plan.id).unwrap().is_none());
 
@@ -322,8 +437,17 @@ fn read_only_queries_finish_immediately_and_never_write() {
     let plan = engine.submit("找出同一公司的联系人").unwrap();
     assert_eq!(plan.intent, TaskIntent::FindByCompany);
     let result = &plan.params["result"];
-    assert_eq!(result["count"], 7, "陈静 has no company and must be excluded");
-    assert_eq!(result["groups"]["重庆某某机器人科技有限公司"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        result["count"], 7,
+        "陈静 has no company and must be excluded"
+    );
+    assert_eq!(
+        result["groups"]["重庆某某机器人科技有限公司"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
     assert_eq!(result["groups"].as_object().unwrap().len(), 6);
 
     // 3. 找出长期没有整理的联系人 (>= 90 days)
@@ -340,7 +464,12 @@ fn read_only_queries_finish_immediately_and_never_write() {
         .collect();
     let expected: BTreeSet<String> = ["王强", "赵磊"].iter().map(|s| s.to_string()).collect();
     assert_eq!(names, expected);
-    let wang = result["contacts"].as_array().unwrap().iter().find(|c| c["name"] == "王强").unwrap();
+    let wang = result["contacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "王强")
+        .unwrap();
     assert_eq!(wang["basis"], "last_contact");
     assert!(wang["days_since"].as_i64().unwrap() >= 199);
 
@@ -358,7 +487,9 @@ fn read_only_queries_finish_immediately_and_never_write() {
     assert!(state.actions.iter().all(|a| a["action"] == "scan_contacts"));
 
     // 6. LLM fallback path can be tested via confirm_and_execute on a query too.
-    let (qplan, report) = engine.confirm_and_execute("找出所有没有备注的好友", "tester").unwrap();
+    let (qplan, report) = engine
+        .confirm_and_execute("找出所有没有备注的好友", "tester")
+        .unwrap();
     assert!(report.is_none());
     assert_eq!(qplan.status, TaskStatus::Completed);
 }
@@ -377,8 +508,13 @@ fn suggestions_accept_tag_and_sync_preserves_local_tags() {
     assert!(tags.contains(&"机器人"), "{tags:?}");
     assert!(tags.contains(&"客户"), "{tags:?}");
 
-    let updated = engine.accept_tag(&zhang_id, "机器人行业", "tester").unwrap();
-    assert!(updated.tags.contains(&"机器人".to_string()), "alias should resolve to canonical tag");
+    let updated = engine
+        .accept_tag(&zhang_id, "机器人行业", "tester")
+        .unwrap();
+    assert!(
+        updated.tags.contains(&"机器人".to_string()),
+        "alias should resolve to canonical tag"
+    );
 
     // Re-sync from the platform: locally confirmed tags must survive.
     engine.sync_contacts().unwrap();
@@ -387,7 +523,12 @@ fn suggestions_accept_tag_and_sync_preserves_local_tags() {
     assert_eq!(after.remark.value, None, "no remark written during sync");
 
     // accepting a field candidate marks it verified with USER provenance.
-    let updated = engine.accept_field_candidate(&zhang_id, "email", "zhangwei@example.com", "tester").unwrap();
+    let updated = engine
+        .accept_field_candidate(&zhang_id, "email", "zhangwei@example.com", "tester")
+        .unwrap();
     assert!(updated.fields["email"].verified);
-    assert_eq!(updated.fields["email"].source.as_ref().unwrap().source_type, SourceType::User);
+    assert_eq!(
+        updated.fields["email"].source.as_ref().unwrap().source_type,
+        SourceType::User
+    );
 }

@@ -71,6 +71,12 @@ impl Storage {
             }
             None => Connection::open_in_memory()?,
         };
+        // WAL + NORMAL synchronous keeps single-user writes fast and durable
+        // enough for SQLite's crash guarantees; busy_timeout avoids transient
+        // SQLITE_BUSY errors under concurrent CLI/MCP access.
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA busy_timeout = 5000;",
+        )?;
         let storage = Self {
             conn,
             db_url: db_url.to_string(),
@@ -156,6 +162,12 @@ impl Storage {
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS idx_remark_history_contact ON remark_history(contact_id, changed_at);
+            CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
+            CREATE INDEX IF NOT EXISTS idx_previews_plan ON previews(plan_id);
+            CREATE INDEX IF NOT EXISTS idx_executions_plan ON executions(plan_id);
+            CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_log(action, ts);
+            CREATE INDEX IF NOT EXISTS idx_contact_tags_tag ON contact_tags(tag);
             "#,
         )?;
         Ok(())
@@ -206,7 +218,10 @@ impl Storage {
                 profile.updated_at.to_rfc3339(),
             ],
         )?;
-        tx.execute("DELETE FROM contact_tags WHERE contact_id = ?1", params![profile.id])?;
+        tx.execute(
+            "DELETE FROM contact_tags WHERE contact_id = ?1",
+            params![profile.id],
+        )?;
         for tag in &profile.tags {
             tx.execute(
                 "INSERT OR IGNORE INTO contact_tags (contact_id, tag) VALUES (?1, ?2)",
@@ -220,7 +235,11 @@ impl Storage {
     pub fn get_contact(&self, contact_id: &str) -> Result<Option<ContactProfile>> {
         let payload: Option<String> = self
             .conn
-            .query_row("SELECT payload FROM contacts WHERE id = ?1", params![contact_id], |r| r.get(0))
+            .query_row(
+                "SELECT payload FROM contacts WHERE id = ?1",
+                params![contact_id],
+                |r| r.get(0),
+            )
             .optional()?;
         match payload {
             Some(raw) => Ok(Some(serde_json::from_str(&raw)?)),
@@ -228,7 +247,11 @@ impl Storage {
         }
     }
 
-    pub fn get_contact_by_key(&self, platform: &str, platform_key: &str) -> Result<Option<ContactProfile>> {
+    pub fn get_contact_by_key(
+        &self,
+        platform: &str,
+        platform_key: &str,
+    ) -> Result<Option<ContactProfile>> {
         let payload: Option<String> = self
             .conn
             .query_row(
@@ -254,7 +277,9 @@ impl Storage {
                 contacts.push(serde_json::from_str::<ContactProfile>(&row?)?);
             }
         } else {
-            let mut stmt = self.conn.prepare("SELECT payload FROM contacts ORDER BY created_at ASC, rowid ASC")?;
+            let mut stmt = self
+                .conn
+                .prepare("SELECT payload FROM contacts ORDER BY created_at ASC, rowid ASC")?;
             let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
             for row in rows {
                 contacts.push(serde_json::from_str::<ContactProfile>(&row?)?);
@@ -264,20 +289,30 @@ impl Storage {
     }
 
     pub fn delete_contact(&self, contact_id: &str) -> Result<bool> {
-        let affected = self.conn.execute("DELETE FROM contacts WHERE id = ?1", params![contact_id])?;
-        self.conn
-            .execute("DELETE FROM contact_tags WHERE contact_id = ?1", params![contact_id])?;
+        let affected = self
+            .conn
+            .execute("DELETE FROM contacts WHERE id = ?1", params![contact_id])?;
+        self.conn.execute(
+            "DELETE FROM contact_tags WHERE contact_id = ?1",
+            params![contact_id],
+        )?;
         Ok(affected > 0)
     }
 
     pub fn count_contacts(&self) -> Result<usize> {
-        let count: i64 = self.conn.query_row("SELECT COUNT(*) FROM contacts", [], |r| r.get(0))?;
+        let count: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM contacts", [], |r| r.get(0))?;
         Ok(count as usize)
     }
 
     // ---------------------------------------------------------------------- tags
 
-    pub fn set_contact_tags(&self, contact_id: &str, tags: &[String]) -> Result<Option<ContactProfile>> {
+    pub fn set_contact_tags(
+        &self,
+        contact_id: &str,
+        tags: &[String],
+    ) -> Result<Option<ContactProfile>> {
         let Some(mut profile) = self.get_contact(contact_id)? else {
             return Ok(None);
         };
@@ -304,10 +339,12 @@ impl Storage {
     }
 
     pub fn list_all_tags(&self) -> Result<Vec<(String, usize)>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT tag, COUNT(*) as n FROM contact_tags GROUP BY tag ORDER BY n DESC, tag ASC")?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as usize)))?;
+        let mut stmt = self.conn.prepare(
+            "SELECT tag, COUNT(*) as n FROM contact_tags GROUP BY tag ORDER BY n DESC, tag ASC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as usize))
+        })?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);
@@ -342,7 +379,10 @@ impl Storage {
         Ok(())
     }
 
-    pub fn list_remark_history(&self, contact_id: Option<&str>) -> Result<Vec<RemarkHistoryRecord>> {
+    pub fn list_remark_history(
+        &self,
+        contact_id: Option<&str>,
+    ) -> Result<Vec<RemarkHistoryRecord>> {
         let mut out = Vec::new();
         if let Some(cid) = contact_id {
             let mut stmt = self.conn.prepare(
@@ -410,7 +450,11 @@ impl Storage {
     pub fn get_task(&self, task_id: &str) -> Result<Option<TaskPlan>> {
         let payload: Option<String> = self
             .conn
-            .query_row("SELECT payload FROM tasks WHERE id = ?1", params![task_id], |r| r.get(0))
+            .query_row(
+                "SELECT payload FROM tasks WHERE id = ?1",
+                params![task_id],
+                |r| r.get(0),
+            )
             .optional()?;
         match payload {
             Some(raw) => Ok(Some(serde_json::from_str(&raw)?)),
@@ -431,7 +475,9 @@ impl Storage {
     }
 
     pub fn list_tasks_by_status(&self, status: TaskStatus) -> Result<Vec<TaskPlan>> {
-        let status_str = serde_json::to_string(&status)?.trim_matches('"').to_string();
+        let status_str = serde_json::to_string(&status)?
+            .trim_matches('"')
+            .to_string();
         let mut stmt = self
             .conn
             .prepare("SELECT payload FROM tasks WHERE status = ?1 ORDER BY created_at DESC")?;
@@ -474,7 +520,11 @@ impl Storage {
     pub fn save_report(&self, report: &ExecutionReport) -> Result<()> {
         self.conn.execute(
             "INSERT INTO executions (plan_id, payload, created_at) VALUES (?1, ?2, ?3)",
-            params![report.plan_id, serde_json::to_string(report)?, utcnow().to_rfc3339()],
+            params![
+                report.plan_id,
+                serde_json::to_string(report)?,
+                utcnow().to_rfc3339()
+            ],
         )?;
         Ok(())
     }
@@ -543,7 +593,9 @@ impl Storage {
                 out.push(serde_json::from_str::<PermissionCapability>(&row?)?);
             }
         } else {
-            let mut stmt = self.conn.prepare("SELECT payload FROM permission_capabilities")?;
+            let mut stmt = self
+                .conn
+                .prepare("SELECT payload FROM permission_capabilities")?;
             let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
             for row in rows {
                 out.push(serde_json::from_str::<PermissionCapability>(&row?)?);
@@ -580,8 +632,24 @@ impl Storage {
 
     pub fn list_audit(&self, limit: usize, action: Option<&str>) -> Result<Vec<AuditEntry>> {
         let mut out = Vec::new();
-        let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<(i64, String, String, String, String, String, String)> {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
+        let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<(
+            i64,
+            String,
+            String,
+            String,
+            String,
+            String,
+            String,
+        )> {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+            ))
         };
         if let Some(action) = action {
             let mut stmt = self.conn.prepare(
@@ -610,7 +678,9 @@ impl Storage {
     pub fn get_meta(&self, key: &str) -> Result<Option<Value>> {
         let raw: Option<String> = self
             .conn
-            .query_row("SELECT value FROM meta WHERE key = ?1", params![key], |r| r.get(0))
+            .query_row("SELECT value FROM meta WHERE key = ?1", params![key], |r| {
+                r.get(0)
+            })
             .optional()?;
         match raw {
             Some(raw) => Ok(Some(serde_json::from_str(&raw)?)),
@@ -648,16 +718,23 @@ impl Storage {
     /// Restore a database file produced by [`Storage::backup`].
     pub fn restore(&mut self, src: &Path) -> Result<()> {
         let Some(dest) = self.path.clone() else {
-            return Err(StorageError::Other("cannot restore into an in-memory database".into()));
+            return Err(StorageError::Other(
+                "cannot restore into an in-memory database".into(),
+            ));
         };
         if !src.exists() {
-            return Err(StorageError::Other(format!("backup file not found: {}", src.display())));
+            return Err(StorageError::Other(format!(
+                "backup file not found: {}",
+                src.display()
+            )));
         }
         {
             let probe = Connection::open(src)?;
             let check: String = probe.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
             if check != "ok" {
-                return Err(StorageError::Other(format!("backup failed integrity_check: {check}")));
+                return Err(StorageError::Other(format!(
+                    "backup failed integrity_check: {check}"
+                )));
             }
         }
         // Close the current handle by swapping in an in-memory connection, then replace the file.
@@ -684,7 +761,8 @@ impl Storage {
 
     pub fn import_json(&self, data: &Value, replace: bool) -> Result<usize> {
         if replace {
-            self.conn.execute_batch("DELETE FROM contact_tags; DELETE FROM contacts;")?;
+            self.conn
+                .execute_batch("DELETE FROM contact_tags; DELETE FROM contacts;")?;
         }
         let mut count = 0usize;
         if let Some(contacts) = data.get("contacts").and_then(|v| v.as_array()) {
@@ -698,9 +776,7 @@ impl Storage {
     }
 }
 
-fn row_to_audit(
-    row: (i64, String, String, String, String, String, String),
-) -> Result<AuditEntry> {
+fn row_to_audit(row: (i64, String, String, String, String, String, String)) -> Result<AuditEntry> {
     let (id, ts, actor, action, entity, entity_id, detail) = row;
     Ok(AuditEntry {
         id: Some(id),

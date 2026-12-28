@@ -15,9 +15,17 @@ use contactpilot::storage::Storage;
 fn sample_profile(key: &str) -> ContactProfile {
     let mut p = ContactProfile::new("wechat_sim", key);
     p.nickname = ContactField::observed(key, SourceType::Platform, "test", None, 1.0).unwrap();
-    p.set_observed("name", key, SourceType::Platform, "test", None, 1.0).unwrap();
-    p.set_observed("company", "重庆某某机器人科技有限公司", SourceType::Platform, "test", None, 0.9)
+    p.set_observed("name", key, SourceType::Platform, "test", None, 1.0)
         .unwrap();
+    p.set_observed(
+        "company",
+        "重庆某某机器人科技有限公司",
+        SourceType::Platform,
+        "test",
+        None,
+        0.9,
+    )
+    .unwrap();
     p
 }
 
@@ -30,18 +38,32 @@ fn upsert_contact_roundtrip_and_unique_platform_key() {
 
     let loaded = storage.get_contact(&p.id).unwrap().unwrap();
     assert_eq!(loaded.platform_key, "wx_zhangwei");
-    assert_eq!(loaded.field_value("company"), Some("重庆某某机器人科技有限公司"));
+    assert_eq!(
+        loaded.field_value("company"),
+        Some("重庆某某机器人科技有限公司")
+    );
     assert!(loaded.fields["name"].verified);
 
     // Upserting a *new* profile object with the same platform key reuses the row/id.
     let mut duplicate = sample_profile("wx_zhangwei");
-    duplicate.set_observed("title", "采购经理", SourceType::Platform, "test", None, 0.9).unwrap();
+    duplicate
+        .set_observed("title", "采购经理", SourceType::Platform, "test", None, 0.9)
+        .unwrap();
     storage.upsert_contact(&mut duplicate).unwrap();
-    assert_eq!(duplicate.id, p.id, "id must be reused for the same platform key");
+    assert_eq!(
+        duplicate.id, p.id,
+        "id must be reused for the same platform key"
+    );
     assert_eq!(storage.count_contacts().unwrap(), 1);
-    let by_key = storage.get_contact_by_key("wechat_sim", "wx_zhangwei").unwrap().unwrap();
+    let by_key = storage
+        .get_contact_by_key("wechat_sim", "wx_zhangwei")
+        .unwrap()
+        .unwrap();
     assert_eq!(by_key.field_value("title"), Some("采购经理"));
-    assert_eq!(by_key.created_at, loaded.created_at, "created_at preserved on update");
+    assert_eq!(
+        by_key.created_at, loaded.created_at,
+        "created_at preserved on update"
+    );
 }
 
 #[test]
@@ -59,7 +81,14 @@ fn tags_and_remark_history_roundtrip() {
     assert!(all.iter().any(|(t, n)| t == "客户" && *n == 1));
 
     storage
-        .add_remark_history(&p.id, None, Some("张伟-某公司-经理"), Some("task_x"), "tester", "applied")
+        .add_remark_history(
+            &p.id,
+            None,
+            Some("张伟-某公司-经理"),
+            Some("task_x"),
+            "tester",
+            "applied",
+        )
         .unwrap();
     let history = storage.list_remark_history(Some(&p.id)).unwrap();
     assert_eq!(history.len(), 1);
@@ -71,12 +100,23 @@ fn tags_and_remark_history_roundtrip() {
 #[test]
 fn task_preview_report_capability_roundtrip() {
     let storage = mem_storage();
-    let mut plan = TaskPlan::new("按统一规则修改备注", TaskIntent::BatchRemark, "批量备注", "rule");
+    let mut plan = TaskPlan::new(
+        "按统一规则修改备注",
+        TaskIntent::BatchRemark,
+        "批量备注",
+        "rule",
+    );
     plan.status = TaskStatus::Previewed;
     storage.save_task(&plan).unwrap();
     let loaded = storage.get_task(&plan.id).unwrap().unwrap();
     assert_eq!(loaded.intent, TaskIntent::BatchRemark);
-    assert_eq!(storage.list_tasks_by_status(TaskStatus::Previewed).unwrap().len(), 1);
+    assert_eq!(
+        storage
+            .list_tasks_by_status(TaskStatus::Previewed)
+            .unwrap()
+            .len(),
+        1
+    );
 
     let preview = OperationPreview {
         id: new_id("prev_"),
@@ -140,20 +180,36 @@ fn task_preview_report_capability_roundtrip() {
         .unwrap()
         .unwrap();
     assert_eq!(loaded_cap.status, CapabilityStatus::Supported);
-    assert_eq!(storage.list_capabilities(Some("wechat_sim")).unwrap().len(), 1);
+    assert_eq!(
+        storage.list_capabilities(Some("wechat_sim")).unwrap().len(),
+        1
+    );
 
-    storage.set_meta("schema_note", &json!({"hello": "world"})).unwrap();
-    assert_eq!(storage.get_meta("schema_note").unwrap().unwrap()["hello"], "world");
+    storage
+        .set_meta("schema_note", &json!({"hello": "world"}))
+        .unwrap();
+    assert_eq!(
+        storage.get_meta("schema_note").unwrap().unwrap()["hello"],
+        "world"
+    );
 }
 
 #[test]
 fn audit_log_records_and_filters() {
     let storage = mem_storage();
     let entry = storage
-        .add_audit("tester", "task.approved", "task", "task_1", json!({"ok": true}))
+        .add_audit(
+            "tester",
+            "task.approved",
+            "task",
+            "task_1",
+            json!({"ok": true}),
+        )
         .unwrap();
     assert!(entry.id.is_some());
-    storage.add_audit("tester", "remark.applied", "contact", "ct_1", json!({})).unwrap();
+    storage
+        .add_audit("tester", "remark.applied", "contact", "ct_1", json!({}))
+        .unwrap();
     assert_eq!(storage.list_audit(10, None).unwrap().len(), 2);
     let approved: Vec<AuditEntry> = storage.list_audit(10, Some("task.approved")).unwrap();
     assert_eq!(approved.len(), 1);
@@ -195,18 +251,28 @@ fn backup_restore_and_export_import() {
     // Restore from backup: contact comes back.
     storage.restore(&backup_path).unwrap();
     assert_eq!(storage.count_contacts().unwrap(), 1);
-    let restored = storage.get_contact_by_key("wechat_sim", "wx_zhangwei").unwrap().unwrap();
+    let restored = storage
+        .get_contact_by_key("wechat_sim", "wx_zhangwei")
+        .unwrap()
+        .unwrap();
     assert_eq!(restored.tags, vec!["客户".to_string()]);
 
     // Export → import into a fresh in-memory database.
     let exported = storage.export_json().unwrap();
     let json_path = dir.join("export.json");
     fs::write(&json_path, serde_json::to_string_pretty(&exported).unwrap()).unwrap();
-    let parsed: serde_json::Value = serde_json::from_str(&fs::read_to_string(&json_path).unwrap()).unwrap();
+    let parsed: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&json_path).unwrap()).unwrap();
     let target = mem_storage();
     let n = target.import_json(&parsed, true).unwrap();
     assert_eq!(n, 1);
     assert_eq!(target.count_contacts().unwrap(), 1);
-    let imported = target.get_contact_by_key("wechat_sim", "wx_zhangwei").unwrap().unwrap();
-    assert_eq!(imported.field_value("company"), Some("重庆某某机器人科技有限公司"));
+    let imported = target
+        .get_contact_by_key("wechat_sim", "wx_zhangwei")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        imported.field_value("company"),
+        Some("重庆某某机器人科技有限公司")
+    );
 }

@@ -20,18 +20,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut engine = TaskEngine::new(&storage, Box::new(adapter), Box::new(UnavailableOcrEngine));
 
     let synced = engine.sync_contacts()?;
-    println!("[quickstart] synced {synced} simulated contacts (wechat_sim test double, NOT real WeChat)");
+    println!(
+        "[quickstart] synced {synced} simulated contacts (wechat_sim test double, NOT real WeChat)"
+    );
 
     // 1) Read-only queries finish immediately.
     let plan = engine.submit("找出所有没有备注的好友")?;
-    println!("[quickstart] query「找出所有没有备注的好友」→ {} hits", plan.params["result"]["count"]);
+    println!(
+        "[quickstart] query「找出所有没有备注的好友」→ {} hits",
+        plan.params["result"]["count"]
+    );
 
     let plan = engine.submit("找出长期没有整理的联系人")?;
-    println!("[quickstart] query「找出长期没有整理的联系人」→ {} hits (>= {} days)", plan.params["result"]["count"], plan.params["result"]["days"]);
+    println!(
+        "[quickstart] query「找出长期没有整理的联系人」→ {} hits (>= {} days)",
+        plan.params["result"]["count"], plan.params["result"]["days"]
+    );
 
     // 2) Mutating tasks stop at Previewed until a human approves.
     let plan = engine.submit("按统一规则修改备注")?;
-    let preview = storage.get_preview(&plan.id)?.ok_or("no preview generated")?;
+    let preview = storage
+        .get_preview(&plan.id)?
+        .ok_or("no preview generated")?;
     println!(
         "[quickstart] plan {} preview: pending={} skip={} blocked={}",
         plan.id,
@@ -58,7 +68,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 4) Re-running the same instruction is a no-op: every remark is Unchanged.
     let plan2 = engine.submit("按统一规则修改备注")?;
-    let preview2 = storage.get_preview(&plan2.id)?.ok_or("no preview generated")?;
+    let preview2 = storage
+        .get_preview(&plan2.id)?
+        .ok_or("no preview generated")?;
     println!(
         "[quickstart] second preview: pending={} skip={}",
         preview2.counts.get("pending").copied().unwrap_or(0),

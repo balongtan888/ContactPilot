@@ -188,7 +188,11 @@ fn print_duplicate_group(g: &DuplicateGroup) {
             c.display_name,
             c.phone.as_deref().unwrap_or("（无）"),
             c.company.as_deref().unwrap_or("（无）"),
-            if c.tags.is_empty() { "（无）".to_string() } else { c.tags.join("、") }
+            if c.tags.is_empty() {
+                "（无）".to_string()
+            } else {
+                c.tags.join("、")
+            }
         );
     }
     if let Some(preview) = &g.merge_preview {
@@ -200,7 +204,11 @@ fn print_duplicate_group(g: &DuplicateGroup) {
                 .map(|(k, v)| format!("{k}={v}"))
                 .collect::<Vec<_>>()
                 .join("，"),
-            if preview.tags.is_empty() { "（无）".to_string() } else { preview.tags.join("、") }
+            if preview.tags.is_empty() {
+                "（无）".to_string()
+            } else {
+                preview.tags.join("、")
+            }
         );
     }
 }
@@ -239,17 +247,28 @@ fn print_plan(plan: &TaskPlan, as_json: bool) {
     }
     if plan.intent.is_query() {
         if let Some(result) = plan.params.get("result") {
-            println!("  结果：\n{}", serde_json::to_string_pretty(result).unwrap_or_default());
+            println!(
+                "  结果：\n{}",
+                serde_json::to_string_pretty(result).unwrap_or_default()
+            );
         }
     }
 }
 
 fn print_preview(preview: &OperationPreview, as_json: bool) {
     if as_json {
-        println!("{}", serde_json::to_string_pretty(preview).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(preview).unwrap_or_default()
+        );
         return;
     }
-    println!("操作预览 {}（任务 {}，共 {} 项）", preview.id, preview.plan_id, preview.items.len());
+    println!(
+        "操作预览 {}（任务 {}，共 {} 项）",
+        preview.id,
+        preview.plan_id,
+        preview.items.len()
+    );
     println!(
         "  统计：{}",
         preview
@@ -278,12 +297,20 @@ fn print_preview(preview: &OperationPreview, as_json: bool) {
 
 fn print_report(report: &ExecutionReport, as_json: bool) {
     if as_json {
-        println!("{}", serde_json::to_string_pretty(report).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(report).unwrap_or_default()
+        );
         return;
     }
     println!(
         "执行报告（任务 {}）：总数 {} · 成功 {} · 失败 {} · 跳过 {} · 回读验证通过 {}",
-        report.plan_id, report.total, report.succeeded, report.failed, report.skipped, report.verified
+        report.plan_id,
+        report.total,
+        report.succeeded,
+        report.failed,
+        report.skipped,
+        report.verified
     );
     for item in &report.results {
         println!(
@@ -309,7 +336,10 @@ fn resolve_sim_state_path(cli: &Cli, settings: &Settings) -> PathBuf {
         .unwrap_or_else(|| settings.sim_state_path.clone())
 }
 
-fn build_engine<'a>(storage: &'a Storage, cli: &Cli) -> Result<TaskEngine<'a>, Box<dyn std::error::Error>> {
+fn build_engine<'a>(
+    storage: &'a Storage,
+    cli: &Cli,
+) -> Result<TaskEngine<'a>, Box<dyn std::error::Error>> {
     let settings = Settings::from_env();
     let kind = cli
         .adapter
@@ -332,13 +362,15 @@ fn build_engine<'a>(storage: &'a Storage, cli: &Cli) -> Result<TaskEngine<'a>, B
         }
         "wechat-desktop" | "wechat_desktop" | "windows" => {
             let backend = WindowsMcpBackend::from_settings(&settings)?;
-            let app_version = std::env::var("CONTACTPILOT_WECHAT_VERSION").unwrap_or_else(|_| "unknown".to_string());
+            let app_version = std::env::var("CONTACTPILOT_WECHAT_VERSION")
+                .unwrap_or_else(|_| "unknown".to_string());
             let screen = WindowsMcpScreen::new(backend, "微信", &app_version);
             Box::new(WeChatDesktop::new(Box::new(screen)))
         }
         "wechat-android" | "wechat_android" | "android" => {
             let adb = AdbClient::from_env();
-            let app_version = std::env::var("CONTACTPILOT_WECHAT_VERSION").unwrap_or_else(|_| "unknown".to_string());
+            let app_version = std::env::var("CONTACTPILOT_WECHAT_VERSION")
+                .unwrap_or_else(|_| "unknown".to_string());
             Box::new(WeChatAndroid::new(
                 adb,
                 &app_version,
@@ -346,7 +378,10 @@ fn build_engine<'a>(storage: &'a Storage, cli: &Cli) -> Result<TaskEngine<'a>, B
             ))
         }
         other => {
-            return Err(format!("未知 adapter `{other}`（可选 sim | wechat-desktop | wechat-android）").into())
+            return Err(format!(
+                "未知 adapter `{other}`（可选 sim | wechat-desktop | wechat-android）"
+            )
+            .into())
         }
     };
     let ocr: Box<dyn OcrEngine> = match ocr::engine_from_env() {
@@ -375,14 +410,18 @@ fn build_engine<'a>(storage: &'a Storage, cli: &Cli) -> Result<TaskEngine<'a>, B
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
     let settings = Settings::from_env();
-    let db_url = cli.db_url.clone().unwrap_or_else(|| settings.db_url.clone());
+    let db_url = cli
+        .db_url
+        .clone()
+        .unwrap_or_else(|| settings.db_url.clone());
     let mut storage = Storage::open(&db_url)?;
 
     match &cli.command {
         Commands::Init => {
             let mut engine = build_engine(&storage, &cli)?;
             engine.probe_capabilities();
-            let caps = PermissionManager::new(&storage).all_for(engine.platform(), engine.app_version());
+            let caps =
+                PermissionManager::new(&storage).all_for(engine.platform(), engine.app_version());
             if cli.json {
                 println!(
                     "{}",
@@ -397,7 +436,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("已初始化数据库：{}", storage.db_url());
                 println!("当前平台：{}@{}", engine.platform(), engine.app_version());
                 for cap in &caps {
-                    println!("  权限能力「{}」：{:?}（{}）", cap.kind.label(), cap.status, cap.evidence);
+                    println!(
+                        "  权限能力「{}」：{:?}（{}）",
+                        cap.kind.label(),
+                        cap.status,
+                        cap.evidence
+                    );
                 }
             }
             Ok(())
@@ -407,7 +451,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             engine.probe_capabilities();
             let contacts = storage.list_contacts(Some(engine.platform()))?;
             let tasks = storage.list_tasks(50)?;
-            let caps = PermissionManager::new(&storage).all_for(engine.platform(), engine.app_version());
+            let caps =
+                PermissionManager::new(&storage).all_for(engine.platform(), engine.app_version());
             let audit_count = storage.list_audit(1000, None)?.len();
             if cli.json {
                 println!(
@@ -425,9 +470,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 println!("数据库：{}", storage.db_url());
                 println!("平台：{}@{}", engine.platform(), engine.app_version());
-                println!("联系人：{} 个，任务：{} 个，审计日志（最近样本）：{} 条", contacts.len(), tasks.len(), audit_count);
+                println!(
+                    "联系人：{} 个，任务：{} 个，审计日志（最近样本）：{} 条",
+                    contacts.len(),
+                    tasks.len(),
+                    audit_count
+                );
                 for cap in &caps {
-                    println!("  权限能力「{}」：{:?}（{}）", cap.kind.label(), cap.status, cap.evidence);
+                    println!(
+                        "  权限能力「{}」：{:?}（{}）",
+                        cap.kind.label(),
+                        cap.status,
+                        cap.evidence
+                    );
                 }
             }
             Ok(())
@@ -437,7 +492,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let wrote = demo::seed_demo(&path, *force)?;
             println!(
                 "{}：{}（{} 个演示联系人，wechat_sim 测试替身，非真实微信）",
-                if wrote { "已写入" } else { "已存在，未覆盖（如需重置请加 --force）" },
+                if wrote {
+                    "已写入"
+                } else {
+                    "已存在，未覆盖（如需重置请加 --force）"
+                },
                 path.display(),
                 demo::demo_contacts().len()
             );
@@ -477,16 +536,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let rows: Vec<Value> = filtered.iter().map(contact_summary).collect();
                 println!("{}", serde_json::to_string_pretty(&rows)?);
             } else {
-                println!("共 {} 个联系人（平台 {}）：", filtered.len(), engine.platform());
+                println!(
+                    "共 {} 个联系人（平台 {}）：",
+                    filtered.len(),
+                    engine.platform()
+                );
                 for c in &filtered {
                     println!(
                         "  {} | {} | 备注：{} | 公司：{} | 职位：{} | 标签：{}",
                         c.id,
                         c.display_name(),
-                        c.remark.value.clone().unwrap_or_else(|| "（无）".to_string()),
+                        c.remark
+                            .value
+                            .clone()
+                            .unwrap_or_else(|| "（无）".to_string()),
                         c.field_value("company").unwrap_or("（无）"),
                         c.field_value("title").unwrap_or("（无）"),
-                        if c.tags.is_empty() { "（无）".to_string() } else { c.tags.join("、") }
+                        if c.tags.is_empty() {
+                            "（无）".to_string()
+                        } else {
+                            c.tags.join("、")
+                        }
                     );
                 }
             }
@@ -516,24 +586,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if cli.json {
                 println!(
                     "{}",
-                    serde_json::to_string_pretty(&json!({"contact": contact, "remark_history": history}))?
+                    serde_json::to_string_pretty(
+                        &json!({"contact": contact, "remark_history": history})
+                    )?
                 );
             } else {
-                println!("{}（{}）  平台：{}@{}  完整度：{:.2}", contact.display_name(), contact.id, contact.platform, contact.platform_key, contact.completeness());
+                println!(
+                    "{}（{}）  平台：{}@{}  完整度：{:.2}",
+                    contact.display_name(),
+                    contact.id,
+                    contact.platform,
+                    contact.platform_key,
+                    contact.completeness()
+                );
                 println!("  关系：{}  来源：{}", contact.relation, contact.origin);
                 println!(
                     "  昵称：{}  [verified={}]",
-                    contact.nickname.value.clone().unwrap_or_else(|| "（空）".to_string()),
+                    contact
+                        .nickname
+                        .value
+                        .clone()
+                        .unwrap_or_else(|| "（空）".to_string()),
                     contact.nickname.verified
                 );
                 println!(
                     "  备注：{}  [verified={}]",
-                    contact.remark.value.clone().unwrap_or_else(|| "（空）".to_string()),
+                    contact
+                        .remark
+                        .value
+                        .clone()
+                        .unwrap_or_else(|| "（空）".to_string()),
                     contact.remark.verified
                 );
                 println!(
                     "  标签：{}",
-                    if contact.tags.is_empty() { "（无）".to_string() } else { contact.tags.join("、") }
+                    if contact.tags.is_empty() {
+                        "（无）".to_string()
+                    } else {
+                        contact.tags.join("、")
+                    }
                 );
                 let mut printed = Vec::new();
                 for key in PROFILE_FIELD_KEYS {
@@ -574,15 +665,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 println!("标签建议（候选，需人工 accept-tag 确认后才写入）：");
                 for s in &suggestions {
-                    println!("  {}（{}） 置信度 {:.2}：{}", s.tag, s.category, s.confidence, s.reason);
+                    println!(
+                        "  {}（{}） 置信度 {:.2}：{}",
+                        s.tag, s.category, s.confidence, s.reason
+                    );
                 }
             }
             Ok(())
         }
-        Commands::AcceptTag { contact_id, tag, by } => {
+        Commands::AcceptTag {
+            contact_id,
+            tag,
+            by,
+        } => {
             let mut engine = build_engine(&storage, &cli)?;
             let contact = engine.accept_tag(contact_id, tag, by)?;
-            println!("已确认标签「{}」，现在 {} 的标签：{}", tag, contact.display_name(), contact.tags.join("、"));
+            println!(
+                "已确认标签「{}」，现在 {} 的标签：{}",
+                tag,
+                contact.display_name(),
+                contact.tags.join("、")
+            );
             Ok(())
         }
         Commands::Submit { instruction } => {
@@ -627,7 +730,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             print_report(&report, cli.json);
             Ok(())
         }
-        Commands::Run { instruction, yes, by } => {
+        Commands::Run {
+            instruction,
+            yes,
+            by,
+        } => {
             let mut engine = build_engine(&storage, &cli)?;
             let plan = engine.submit(instruction)?;
             print_plan(&plan, cli.json);
@@ -697,17 +804,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Permissions => {
             let engine = build_engine(&storage, &cli)?;
-            let caps = PermissionManager::new(&storage).all_for(engine.platform(), engine.app_version());
+            let caps =
+                PermissionManager::new(&storage).all_for(engine.platform(), engine.app_version());
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&caps)?);
             } else {
-                println!("权限能力表（{}@{}）：", engine.platform(), engine.app_version());
+                println!(
+                    "权限能力表（{}@{}）：",
+                    engine.platform(),
+                    engine.app_version()
+                );
                 for c in &caps {
                     println!(
                         "  {}：{:?}  verified_at={}  {}",
                         c.kind.label(),
                         c.status,
-                        c.verified_at.map(|t| t.to_rfc3339()).unwrap_or_else(|| "-".to_string()),
+                        c.verified_at
+                            .map(|t| t.to_rfc3339())
+                            .unwrap_or_else(|| "-".to_string()),
                         c.evidence
                     );
                 }
@@ -715,19 +829,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             Ok(())
         }
-        Commands::PermissionSet { kind, status, evidence } => {
+        Commands::PermissionSet {
+            kind,
+            status,
+            evidence,
+        } => {
             let engine = build_engine(&storage, &cli)?;
             let kind_input = kind.trim();
             let perm_kind = PermissionKind::all()
                 .into_iter()
-                .find(|k| k.label() == kind_input || format!("{k:?}").eq_ignore_ascii_case(kind_input))
-                .ok_or_else(|| format!("未知权限类型 `{kind_input}`；可选：{}", PermissionKind::all().map(|k| k.label()).join(" / ")))?;
+                .find(|k| {
+                    k.label() == kind_input || format!("{k:?}").eq_ignore_ascii_case(kind_input)
+                })
+                .ok_or_else(|| {
+                    format!(
+                        "未知权限类型 `{kind_input}`；可选：{}",
+                        PermissionKind::all().map(|k| k.label()).join(" / ")
+                    )
+                })?;
             let cap_status = match status.trim().to_lowercase().as_str() {
                 "supported" => CapabilityStatus::Supported,
                 "unsupported" => CapabilityStatus::Unsupported,
                 "blocked" => CapabilityStatus::Blocked,
                 "unknown" => CapabilityStatus::Unknown,
-                other => return Err(format!("未知状态 `{other}`（supported|unsupported|blocked|unknown）").into()),
+                other => {
+                    return Err(format!(
+                        "未知状态 `{other}`（supported|unsupported|blocked|unknown）"
+                    )
+                    .into())
+                }
             };
             let cap = PermissionManager::new(&storage).set_verified(
                 engine.platform(),
@@ -748,7 +878,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Backup { dest } => {
             let path = storage.backup(Path::new(dest))?;
-            storage.add_audit("cli", "db.backup", "database", "", json!({"dest": path.display().to_string()}))?;
+            storage.add_audit(
+                "cli",
+                "db.backup",
+                "database",
+                "",
+                json!({"dest": path.display().to_string()}),
+            )?;
             println!("已备份数据库到 {}", path.display());
             Ok(())
         }
@@ -765,7 +901,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             std::fs::write(file, serde_json::to_string_pretty(&data)?)?;
-            let n = data.get("contacts").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+            let n = data
+                .get("contacts")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0);
             println!("已导出 {n} 个联系人到 {file}");
             Ok(())
         }
@@ -773,7 +913,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let raw = std::fs::read_to_string(file)?;
             let data: Value = serde_json::from_str(&raw)?;
             let n = storage.import_json(&data, *replace)?;
-            storage.add_audit("cli", "db.import", "database", "", json!({"file": file, "contacts": n, "replace": replace}))?;
+            storage.add_audit(
+                "cli",
+                "db.import",
+                "database",
+                "",
+                json!({"file": file, "contacts": n, "replace": replace}),
+            )?;
             println!("已从 {file} 导入 {n} 个联系人（replace={replace}）");
             Ok(())
         }
@@ -783,7 +929,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
-                println!("OCR 引擎：{} · 耗时 {} ms · 平均置信度 {:.3}", result.provider, result.elapsed_ms, result.mean_confidence());
+                println!(
+                    "OCR 引擎：{} · 耗时 {} ms · 平均置信度 {:.3}",
+                    result.provider,
+                    result.elapsed_ms,
+                    result.mean_confidence()
+                );
                 for line in &result.lines {
                     println!("  [{:.3}] {}", line.score, line.text);
                 }
@@ -802,14 +953,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 println!("MCP 服务端提供 {} 个工具：", tools.len());
                 for t in &tools {
-                    println!("  - {}：{}", t.name, t.description.lines().next().unwrap_or(""));
+                    println!(
+                        "  - {}：{}",
+                        t.name,
+                        t.description.lines().next().unwrap_or("")
+                    );
                 }
             }
             Ok(())
         }
         Commands::SynthPage { out, title, line } => {
             let path = synth::render_page(Path::new(out), title, line, 720, 0, 30.0)?;
-            println!("已生成合成页面（synthetic，非真实截图）：{}", path.display());
+            println!(
+                "已生成合成页面（synthetic，非真实截图）：{}",
+                path.display()
+            );
             Ok(())
         }
         Commands::Demo { yes, by } => {
@@ -829,7 +987,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     print_report(&report, false);
                 }
             }
-            println!("\n演示结束。使用 --yes 可自动批准并执行（所有变更仍经过预览、审计与回读验证）。");
+            println!(
+                "\n演示结束。使用 --yes 可自动批准并执行（所有变更仍经过预览、审计与回读验证）。"
+            );
             Ok(())
         }
     }

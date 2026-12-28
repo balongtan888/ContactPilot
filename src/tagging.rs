@@ -38,13 +38,16 @@ impl TagCatalog {
         let list = value
             .as_array()
             .or_else(|| value.get("tags").and_then(|v| v.as_array()))
-            .ok_or_else(|| "tag catalog json must be an array or contain a `tags` array".to_string())?;
+            .ok_or_else(|| {
+                "tag catalog json must be an array or contain a `tags` array".to_string()
+            })?;
         let mut catalog = Self {
             tags: Vec::new(),
             index: HashMap::new(),
         };
         for item in list {
-            let def: TagDefinition = serde_json::from_value(item.clone()).map_err(|e| e.to_string())?;
+            let def: TagDefinition =
+                serde_json::from_value(item.clone()).map_err(|e| e.to_string())?;
             catalog.add(def);
         }
         Ok(catalog)
@@ -73,9 +76,11 @@ impl TagCatalog {
         if let Some(idx) = self.index.get(key) {
             return self.tags.get(*idx);
         }
-        self.tags
-            .iter()
-            .find(|t| t.name.eq_ignore_ascii_case(key) || t.category == key || t.aliases.iter().any(|a| a.eq_ignore_ascii_case(key)))
+        self.tags.iter().find(|t| {
+            t.name.eq_ignore_ascii_case(key)
+                || t.category == key
+                || t.aliases.iter().any(|a| a.eq_ignore_ascii_case(key))
+        })
     }
 
     pub fn validate(&self, tag: &str) -> bool {
@@ -105,17 +110,48 @@ impl TagCatalog {
 
         // Industry categories from keywords.
         for (tag, keywords) in [
-            ("机器人", &["机器人", "robot", "robotics", "具身智能", "无人机", "机械臂", "自动化", "智能制造"][..]),
-            ("人工智能", &["人工智能", "大模型", "llm", "机器学习", "深度学习", "算法"][..]),
-            ("制造业", &["制造", "工厂", "生产", "机械", "五金", "模具", "加工"][..]),
+            (
+                "机器人",
+                &[
+                    "机器人",
+                    "robot",
+                    "robotics",
+                    "具身智能",
+                    "无人机",
+                    "机械臂",
+                    "自动化",
+                    "智能制造",
+                ][..],
+            ),
+            (
+                "人工智能",
+                &["人工智能", "大模型", "llm", "机器学习", "深度学习", "算法"][..],
+            ),
+            (
+                "制造业",
+                &["制造", "工厂", "生产", "机械", "五金", "模具", "加工"][..],
+            ),
             ("教育", &["大学", "学院", "学校", "教育", "培训"][..]),
-            ("医疗", &["医院", "医疗", "医生", "制药", "生物", "健康"][..]),
+            (
+                "医疗",
+                &["医院", "医疗", "医生", "制药", "生物", "健康"][..],
+            ),
             ("金融", &["银行", "金融", "证券", "基金", "保险"][..]),
-            ("政府", &["政府", "管委会", "街道", "委员会", "事业单位"][..]),
-            ("互联网", &["互联网", "软件", "信息科技", "网络科技", "电子商务"][..]),
+            (
+                "政府",
+                &["政府", "管委会", "街道", "委员会", "事业单位"][..],
+            ),
+            (
+                "互联网",
+                &["互联网", "软件", "信息科技", "网络科技", "电子商务"][..],
+            ),
         ] {
             if let Some(kw) = keywords.iter().find(|k| text_matches(&haystack, k)) {
-                let conf = if contact.field_value("industry").map(|v| text_matches(&v.to_lowercase(), kw)).unwrap_or(false) {
+                let conf = if contact
+                    .field_value("industry")
+                    .map(|v| text_matches(&v.to_lowercase(), kw))
+                    .unwrap_or(false)
+                {
                     0.9
                 } else {
                     0.75
@@ -134,13 +170,22 @@ impl TagCatalog {
         {
             push("供应商", 0.75, "文本包含供应关系关键词");
         }
-        if ["客户", "采购", "订单", "甲方"].iter().any(|k| text_matches(&haystack, k)) {
+        if ["客户", "采购", "订单", "甲方"]
+            .iter()
+            .any(|k| text_matches(&haystack, k))
+        {
             push("客户", 0.7, "文本包含客户关系关键词");
         }
-        if ["合作", "伙伴", "代理", "经销"].iter().any(|k| text_matches(&haystack, k)) {
+        if ["合作", "伙伴", "代理", "经销"]
+            .iter()
+            .any(|k| text_matches(&haystack, k))
+        {
             push("合作伙伴", 0.7, "文本包含合作关键词");
         }
-        if ["同行", "同行企业", "竞争对手"].iter().any(|k| text_matches(&haystack, k)) {
+        if ["同行", "同行企业", "竞争对手"]
+            .iter()
+            .any(|k| text_matches(&haystack, k))
+        {
             push("同行", 0.65, "文本包含同行关键词");
         }
 
@@ -157,7 +202,10 @@ impl TagCatalog {
         if let Some(tag) = personal {
             push(tag, 0.9, "联系人关系为个人关系");
         }
-        let rel_field = contact.field_value("relationship").unwrap_or("").to_lowercase();
+        let rel_field = contact
+            .field_value("relationship")
+            .unwrap_or("")
+            .to_lowercase();
         for (tag, kws) in [
             ("朋友", &["朋友", "好友", "friend"][..]),
             ("同事", &["同事", "colleague"][..]),
@@ -171,13 +219,22 @@ impl TagCatalog {
         }
 
         // Business value.
-        if ["vip", "核心客户", "高价值", "重点客户", "重要客户"].iter().any(|k| text_matches(&haystack, k)) {
+        if ["vip", "核心客户", "高价值", "重点客户", "重要客户"]
+            .iter()
+            .any(|k| text_matches(&haystack, k))
+        {
             push("高价值", 0.75, "文本包含高价值关键词");
         }
-        if text_matches(&haystack, "潜在") || text_matches(&haystack, "潜客") || text_matches(&haystack, "意向") {
+        if text_matches(&haystack, "潜在")
+            || text_matches(&haystack, "潜客")
+            || text_matches(&haystack, "意向")
+        {
             push("潜在客户", 0.7, "文本包含潜在客户关键词");
         }
-        if text_matches(&haystack, "长期合作") || text_matches(&haystack, "长期客户") || text_matches(&haystack, "老客户") {
+        if text_matches(&haystack, "长期合作")
+            || text_matches(&haystack, "长期客户")
+            || text_matches(&haystack, "老客户")
+        {
             push("长期客户", 0.7, "文本包含长期客户关键词");
         }
 
@@ -278,10 +335,17 @@ fn is_word_byte(b: u8) -> bool {
 }
 
 /// Merge tags into a contact, resolving aliases to canonical names.
-pub fn apply_tags(contact: &mut ContactProfile, tags: &[String], catalog: &TagCatalog) -> Vec<String> {
+pub fn apply_tags(
+    contact: &mut ContactProfile,
+    tags: &[String],
+    catalog: &TagCatalog,
+) -> Vec<String> {
     let mut applied = Vec::new();
     for raw in tags {
-        let name = catalog.resolve(raw).map(|d| d.name.clone()).unwrap_or_else(|| raw.trim().to_string());
+        let name = catalog
+            .resolve(raw)
+            .map(|d| d.name.clone())
+            .unwrap_or_else(|| raw.trim().to_string());
         if name.is_empty() {
             continue;
         }
@@ -307,7 +371,11 @@ fn standard_entries() -> Vec<(&'static str, &'static str, Vec<&'static str>)> {
         ("个人关系", "同学", vec![]),
         ("个人关系", "同事", vec![]),
         ("个人关系", "老师", vec!["导师"]),
-        ("行业类别", "机器人", vec!["机器人行业", "具身智能", "无人机"]),
+        (
+            "行业类别",
+            "机器人",
+            vec!["机器人行业", "具身智能", "无人机"],
+        ),
         ("行业类别", "人工智能", vec!["AI", "大模型"]),
         ("行业类别", "制造业", vec!["制造"]),
         ("行业类别", "教育", vec![]),
