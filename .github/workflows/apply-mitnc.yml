@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: write
-  workflows: write
 
 jobs:
   apply:
@@ -17,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Download patch
-        run: curl -fsSL --retry 3 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/JIMi5xw2yE"
+        run: curl -fsSL --retry 3 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/na8POz9LtR"
       - name: Apply patch
         run: |
           tar -xzf /tmp/patch.tar.gz -C .
