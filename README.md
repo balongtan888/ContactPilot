@@ -4,7 +4,8 @@
 
 [![Rust](https://img.shields.io/badge/Rust-1.92%2B-orange.svg)](https://www.rust-lang.org/)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-v0.1.0-yellow.svg)](CHANGELOG.md)
+[![CI](https://github.com/balongtan888/ContactPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/balongtan888/ContactPilot/actions/workflows/ci.yml)
+[![Status](https://img.shields.io/badge/status-v0.2.0-yellow.svg)](CHANGELOG.md)
 
 ContactPilot 是一个 AI 驱动的联系人整理 Agent：通过 **OCR / Computer Use（MCP）/ ADB** 读取微信联系人界面，用规则 + 可选 LLM 理解与分类联系人，生成统一备注（`姓名-公司-职位`）和标准标签，并在**用户显式确认**后执行批量备注/标签/权限任务，全程审计、可回读验证、可重试、可备份恢复。
 
@@ -29,6 +30,7 @@ ContactPilot 是一个 AI 驱动的联系人整理 Agent：通过 **OCR / Comput
 | OCR | `rapidocr-core` 0.3.1（PP-OCRv6 small，ONNX Runtime）真实 CPU 推理 | ✅ 合成图实测 |
 | 桌面 Computer Use | MCP stdio 客户端（rmcp）+ CursorTouch/Windows-MCP 工具面 + `WindowsMcpBackend`/`WindowsMcpScreen` | ⚠️ 仅 mock MCP / 脚本化屏幕验证，**未上真实 Windows** |
 | Android | `AdbClient` + `WeChatAndroid`（uiautomator XML + screencap OCR） | ⚠️ 仅假 adb 脚本验证，**未接真机** |
+| 重复联系人识别 | 只读检测手机号（归一化 +86/分隔符）、邮箱、同名、同名同公司/相似公司；输出分组、置信度与 `--merge-preview` 合并预览 | ✅ 已测试 |
 | 存储 | SQLite（rusqlite bundled）、备份/恢复、JSON 导出/导入、审计、备注历史 | ✅ 已测试 |
 | LLM（可选） | OpenAI 兼容 `/chat/completions`（Qwen / DeepSeek / Llama / Ollama / vLLM） | ✅ HTTP 契约用本地假服务测试，未连真实厂商 |
 
@@ -147,6 +149,7 @@ println!("{} {} {}", report.succeeded, report.verified, report.failed);
 | `seed-sim [--force]` | 写入 simulated 演示联系人（`wechat_sim`，非真实微信） |
 | `sync` | 从当前适配器读取联系人并合并到本地库（保留本地已确认标签） |
 | `contacts [--search X] [--tag T]` / `show <id>` | 列表 / 详情（来源、verified、备注历史） |
+| `duplicates [--merge-preview]` | 只读查找重复联系人候选（分组/依据/置信度），可选显示合并预览 |
 | `suggest-tags <id>` / `accept-tag <id> <tag>` | 标签建议（只读）/ 人工确认写入 |
 | `submit "<指令>"` | 规划并执行：查询立即完成；变更类生成预览 |
 | `preview <task_id>` / `approve` / `reject` / `execute` / `retry` | 预览 → 批准/拒绝 → 执行 → 仅重试失败项 |

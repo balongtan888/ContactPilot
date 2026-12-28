@@ -2,7 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
-## [Unreleased] - 2026-12-28
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- `contactpilot duplicates [--merge-preview]`：只读重复联系人检测（归一化手机号 / 邮箱 / 同名 / 同名同公司或相似公司），按并查集分组，输出去重依据、置信度与可选合并预览（`src/dedupe.rs`，5 个单元测试）。
+- 统一工程化：新增 Issue 模板、PR 模板与 Dependabot 配置，README 增加 CI 徽章并更新状态徽章，版本升级到 0.2.0。
 
 ### Changed
 

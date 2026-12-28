@@ -6,6 +6,7 @@ use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
 
 use contactpilot::config::Settings;
+use contactpilot::dedupe::{find_duplicates, DuplicateGroup};
 use contactpilot::demo;
 use contactpilot::engine::{contact_summary, EngineError, TaskEngine};
 use contactpilot::llm::LlmClient;
@@ -66,6 +67,11 @@ enum Commands {
         search: Option<String>,
         #[arg(long)]
         tag: Option<String>,
+    },
+    /// 查找重复联系人候选（只读；--merge-preview 显示合并预览，不写库）
+    Duplicates {
+        #[arg(long)]
+        merge_preview: bool,
     },
     /// 查看单个联系人详情
     Show { contact_id: String },
@@ -164,6 +170,39 @@ enum Commands {
         #[arg(long, default_value = "user")]
         by: String,
     },
+}
+
+fn print_duplicate_group(g: &DuplicateGroup) {
+    println!(
+        "  {}（{} 人，置信度 {:.2}，依据：{}）",
+        g.group_id,
+        g.contacts.len(),
+        g.confidence,
+        g.reasons.join("、")
+    );
+    for c in &g.contacts {
+        println!(
+            "    - {} | {} | {} | 电话：{} | 公司：{} | 标签：{}",
+            c.id,
+            c.platform,
+            c.display_name,
+            c.phone.as_deref().unwrap_or("（无）"),
+            c.company.as_deref().unwrap_or("（无）"),
+            if c.tags.is_empty() { "（无）".to_string() } else { c.tags.join("、") }
+        );
+    }
+    if let Some(preview) = &g.merge_preview {
+        println!(
+            "    合并预览（仅展示）：{} | 标签：{}",
+            preview
+                .fields
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("，"),
+            if preview.tags.is_empty() { "（无）".to_string() } else { preview.tags.join("、") }
+        );
+    }
 }
 
 fn status_label(status: TaskStatus) -> &'static str {
@@ -449,6 +488,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         c.field_value("title").unwrap_or("（无）"),
                         if c.tags.is_empty() { "（无）".to_string() } else { c.tags.join("、") }
                     );
+                }
+            }
+            Ok(())
+        }
+        Commands::Duplicates { merge_preview } => {
+            let contacts = storage.list_contacts(None)?;
+            let report = find_duplicates(&contacts, *merge_preview);
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                println!(
+                    "共扫描 {} 个联系人，发现 {} 组重复候选人（只读，不会修改任何数据）：",
+                    report.total_contacts, report.total_groups
+                );
+                for g in &report.groups {
+                    print_duplicate_group(g);
                 }
             }
             Ok(())

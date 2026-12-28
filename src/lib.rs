@@ -3,6 +3,7 @@
 //! The whole project is implemented in **Rust** (library + CLI):
 //!
 //! * [`models`] / [`storage`] — contact profile with provenance, SQLite storage
+//! * [`dedupe`] — read-only duplicate contact detection and merge preview
 //! * [`extract`] / [`tagging`] / [`remark`] — deterministic contact intelligence
 //! * [`llm`] — optional OpenAI-compatible LLM client (candidates only)
 //! * [`ocr`] — OCR abstraction with `rapidocr-core` (pure Rust + ONNX Runtime)
@@ -14,6 +15,7 @@
 //! * [`synth`] — synthetic UI page generator (test fixtures)
 
 pub mod config;
+pub mod dedupe;
 pub mod demo;
 pub mod engine;
 pub mod extract;
