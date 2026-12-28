@@ -1,0 +1,33 @@
+# Changelog
+
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
+
+## [0.1.0] - 2026-12-27
+
+首个公开版本：ContactPilot 全程 Rust 实现（从 Python 原型完整重写）。
+
+### Added
+
+- **核心模型**：`ContactProfile` / `ContactField`（observed vs inferred 类型级隔离、`locked`、来源与置信度）、标签、备注规则、权限能力、任务/预览/报告/审计结构。
+- **存储**：SQLite（rusqlite bundled）联系人/标签/备注历史/任务/预览/报告/权限能力/审计/元数据；`backup`/`restore`（SQLite backup API）；JSON `export`/`import`。
+- **抽取与规则**：中文联系人文本字段抽取（姓名/公司/职位/电话/邮箱/备注）；标准标签体系（六类 + 别名 + 规则建议 + ASCII 词边界匹配）；备注规则引擎（模板/回退链/个人模板/冲突与重名/长度限制）。
+- **规划器**：规则规划 7 类意图及变体；未知指令可回退 OpenAI 兼容 LLM（`reqwest`），LLM 失败优雅降级。
+- **任务引擎**：预览 → 批准/拒绝 → 执行 → 回读验证 → 失败重试（`max_retries`）→ `retry_failed` → 报告；只读查询立即完成；审计日志。
+- **权限层**：6 种微信好友权限；能力表按 `平台@版本` 默认 `UNKNOWN`；`ensure_allowed` 门禁；`set_verified` 人工登记。
+- **平台适配器**：`wechat_sim` 测试替身（完整读写、瞬时失败注入、状态文件）；`WeChatDesktop`（Windows-MCP via MCP，读路径 + guarded 写入）；`WeChatAndroid`（ADB uiautomator + screencap OCR，读路径 + guarded 写入）。
+- **MCP**：`rmcp` 3.17 stdio 客户端 `McpStdioClient`；`WindowsMcpBackend` / `WindowsMcpScreen`（Screenshot/Snapshot/Click/Type/Scroll/Move/Shortcut/Wait/WaitFor/App 参数与 CursorTouch/Windows-MCP 对齐）；`mock_windows_mcp` 本地 MCP 模拟服务端。
+- **OCR**：`OcrEngine` trait；`RapidOcrEngine`（`rapidocr-core` 0.3.1，PP-OCRv6 small，ONNX Runtime，`ocr` 默认特性）；`UnavailableOcrEngine` 明确报错。
+- **合成页面**：`synth.rs`（image + fontdue）渲染中文联系人列表/详情页，用于离线 OCR 测试。
+- **CLI**：`init/status/seed-sim/sync/contacts/show/suggest-tags/accept-tag/submit/preview/approve/reject/execute/retry/run/tasks/audit/permissions/permission-set/backup/restore/export/import/ocr/mcp-tools/synth-page/demo`，支持 `--json`。
+- **测试**：10 个集成测试文件（storage/foundations/simulated_engine/llm_planner/mcp_client/wechat_desktop/wechat_android/ocr_rapidocr/synth/cli）+ 文档；`scripts/run_acceptance_checks.sh` 验收脚本。
+- **文档**：README、架构、安全、测试、兼容性、第三方许可证、路线图、调研报告、贡献指南、安全策略。
+
+### Known limitations
+
+- 真实 Windows 微信桌面端写入与真实 Android 真机未验证（适配器 guarded）。
+- 真实微信上六种权限支持情况未知（全部 `UNKNOWN`）。
+- 平台标签写回未实现（标签仅本地库）。
+- iOS 未实现。
+- 真实云端 LLM 未联调（HTTP 契约用本地假服务测试）。
+
+[0.1.0]: https://github.com/balongtan888/ContactPilot/releases/tag/v0.1.0

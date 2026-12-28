@@ -1,0 +1,288 @@
+//! Deterministic remark (备注) generation following the unified rule
+//! `姓名-公司名称-职位`, with personal-relation, fallback and conflict rules.
+
+use std::collections::{BTreeMap, HashMap};
+
+use regex::Regex;
+
+use crate::models::{ContactField, ContactProfile, RemarkProposal, RemarkRule, RemarkStatus, SourceType};
+
+fn build_vars(contact: &ContactProfile) -> BTreeMap<String, String> {
+    let mut vars: BTreeMap<String, String> = BTreeMap::new();
+    let text = |v: Option<&str>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    if let Some(v) = text(contact.field_value("name")) {
+        vars.insert("name".into(), v);
+    }
+    if let Some(v) = text(contact.field_value("company")) {
+        vars.insert("company".into(), v);
+    }
+    if let Some(v) = text(contact.field_value("title")) {
+        vars.insert("title".into(), v);
+    }
+    if let Some(v) = text(contact.field_value("industry")) {
+        vars.insert("industry".into(), v);
+    }
+    if let Some(v) = text(contact.field_value("phone")) {
+        vars.insert("phone".into(), v);
+    }
+    if let Some(v) = text(contact.field_value("email")) {
+        vars.insert("email".into(), v);
+    }
+    if let Some(v) = text(contact.field_value("relationship")).or_else(|| relation_text(&contact.relation)) {
+        vars.insert("relationship".into(), v);
+    }
+    if let Some(v) = text(contact.nickname.value.as_deref()) {
+        vars.insert("nickname".into(), v);
+    }
+    vars
+}
+
+fn relation_text(relation: &str) -> Option<String> {
+    match relation.trim().to_lowercase().as_str() {
+        "personal" | "friend" | "朋友" => Some("朋友".to_string()),
+        "colleague" | "同事" => Some("同事".to_string()),
+        "classmate" | "同学" => Some("同学".to_string()),
+        "family" | "家人" | "亲戚" => Some("家人".to_string()),
+        "teacher" | "老师" => Some("老师".to_string()),
+        _ => None,
+    }
+}
+
+fn is_personal(contact: &ContactProfile) -> bool {
+    // Only the explicit relation flag selects the personal template; a
+    // `relationship` field value (e.g. "朋友") is just data that the normal
+    // template / fallback chain can use.
+    let rel = contact.relation.trim().to_lowercase();
+    matches!(rel.as_str(), "personal" | "friend" | "colleague" | "classmate" | "family" | "teacher")
+}
+
+const MISSING: &str = "\u{0}";
+
+/// Render a template, omitting placeholders without values and collapsing the
+/// separators they would leave behind.
+pub fn render_optional(template: &str, vars: &BTreeMap<String, String>, separator: &str) -> String {
+    let placeholder = Regex::new(r"\{([a-z_]+)\}").expect("valid placeholder regex");
+    let mut replaced = template.to_string();
+    for caps in placeholder.captures_iter(template) {
+        let key = &caps[1];
+        let value = vars.get(key).map(|s| s.as_str()).unwrap_or(MISSING);
+        replaced = replaced.replace(&caps[0], value);
+    }
+    let sep = regex::escape(separator);
+    let mut s = replaced;
+    loop {
+        let before = s.clone();
+        s = s.replace(&format!("{sep}{MISSING}"), "");
+        s = s.replace(&format!("{MISSING}{sep}"), "");
+        s = s.replace(MISSING, "");
+        s = s.replace(&format!("{sep}{sep}"), separator);
+        if s == before {
+            break;
+        }
+    }
+    s.trim_matches(|c| separator.contains(c) || c == ' ')
+        .trim()
+        .to_string()
+}
+
+/// Render a fallback template only when every placeholder has a value.
+pub fn render_strict(template: &str, vars: &BTreeMap<String, String>) -> Option<String> {
+    let placeholder = Regex::new(r"\{([a-z_]+)\}").expect("valid placeholder regex");
+    let mut out = template.to_string();
+    let mut used_any = false;
+    for caps in placeholder.captures_iter(template) {
+        let key = &caps[1];
+        let value = vars.get(key)?;
+        out = out.replace(&caps[0], value);
+        used_any = true;
+    }
+    if used_any && !out.contains(MISSING) {
+        Some(out.trim().to_string())
+    } else {
+        None
+    }
+}
+
+fn sanitize(raw: &str) -> (String, bool) {
+    let mut cleaned = String::with_capacity(raw.len());
+    let mut invalid = false;
+    let mut last_space = false;
+    for c in raw.chars() {
+        if c == '\n' || c == '\r' || c == '\t' {
+            invalid = true;
+            continue;
+        }
+        if c.is_control() {
+            invalid = true;
+            continue;
+        }
+        if c == ' ' {
+            if last_space {
+                continue;
+            }
+            last_space = true;
+        } else {
+            last_space = false;
+        }
+        cleaned.push(c);
+    }
+    (cleaned.trim().to_string(), invalid)
+}
+
+fn current_remark(contact: &ContactProfile) -> Option<String> {
+    contact
+        .remark
+        .value
+        .as_deref()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// Generate a remark proposal for one contact according to `rule`.
+pub fn propose_remark(contact: &ContactProfile, rule: &RemarkRule) -> RemarkProposal {
+    let current = current_remark(contact);
+    let display = contact.display_name();
+    let vars = build_vars(contact);
+    let Some(name) = vars.get("name") else {
+        return RemarkProposal {
+            contact_id: contact.id.clone(),
+            display_name: display,
+            current_remark: current,
+            proposed_remark: None,
+            status: RemarkStatus::MissingName,
+            reasons: vec!["缺少姓名，无法生成备注".to_string()],
+        };
+    };
+    let _ = name;
+    let mut reasons: Vec<String> = Vec::new();
+
+    let raw = if is_personal(contact) {
+        reasons.push("个人关系联系人使用个人模板".to_string());
+        render_optional(&rule.personal_template, &vars, &rule.separator)
+    } else {
+        render_optional(&rule.template, &vars, &rule.separator)
+    };
+
+    let mut candidate = raw.clone();
+    let only_name = candidate.is_empty() || candidate == vars["name"];
+    if only_name && !is_personal(contact) {
+        for fallback in &rule.fallbacks {
+            if let Some(rendered) = render_strict(fallback, &vars) {
+                if rendered != vars["name"] {
+                    candidate = rendered;
+                    reasons.push(format!("主模板信息不足，使用回退模板 {fallback}"));
+                    break;
+                }
+            }
+        }
+        if candidate.is_empty() {
+            candidate = vars["name"].clone();
+            reasons.push("仅保留姓名".to_string());
+        }
+    }
+    if candidate.is_empty() {
+        candidate = vars["name"].clone();
+    }
+
+    let (cleaned, had_invalid) = sanitize(&candidate);
+    if had_invalid {
+        reasons.push("包含换行/控制字符，已剔除".to_string());
+    }
+    if cleaned.is_empty() {
+        return RemarkProposal {
+            contact_id: contact.id.clone(),
+            display_name: display,
+            current_remark: current,
+            proposed_remark: None,
+            status: RemarkStatus::MissingName,
+            reasons,
+        };
+    }
+    if cleaned.chars().count() > rule.max_length {
+        reasons.push(format!(
+            "长度 {} 超过上限 {}",
+            cleaned.chars().count(),
+            rule.max_length
+        ));
+        return RemarkProposal {
+            contact_id: contact.id.clone(),
+            display_name: display,
+            current_remark: current,
+            proposed_remark: None,
+            status: RemarkStatus::TooLong,
+            reasons,
+        };
+    }
+    if current.as_deref() == Some(cleaned.as_str()) {
+        return RemarkProposal {
+            contact_id: contact.id.clone(),
+            display_name: display,
+            current_remark: current,
+            proposed_remark: Some(cleaned),
+            status: RemarkStatus::Unchanged,
+            reasons,
+        };
+    }
+    RemarkProposal {
+        contact_id: contact.id.clone(),
+        display_name: display,
+        current_remark: current,
+        proposed_remark: Some(cleaned),
+        status: RemarkStatus::Ok,
+        reasons,
+    }
+}
+
+/// Flag proposals that would collide with another contact's existing remark
+/// or with each other.
+pub fn apply_conflict_checks(profiles: &[ContactProfile], proposals: &mut [RemarkProposal]) {
+    let mut existing: HashMap<String, String> = HashMap::new();
+    for profile in profiles {
+        if let Some(v) = current_remark(profile) {
+            existing.insert(v, profile.id.clone());
+        }
+    }
+    let mut proposed_counts: HashMap<String, usize> = HashMap::new();
+    for p in proposals.iter() {
+        if let (RemarkStatus::Ok, Some(value)) = (p.status, p.proposed_remark.as_ref()) {
+            *proposed_counts.entry(value.clone()).or_insert(0) += 1;
+        }
+    }
+    for p in proposals.iter_mut() {
+        if p.status != RemarkStatus::Ok {
+            continue;
+        }
+        let Some(value) = p.proposed_remark.clone() else { continue };
+        if let Some(owner) = existing.get(&value) {
+            if *owner != p.contact_id {
+                p.status = RemarkStatus::Conflict;
+                p.reasons.push(format!("与已有联系人备注「{value}」冲突"));
+                continue;
+            }
+        }
+        if proposed_counts.get(&value).copied().unwrap_or(0) > 1 {
+            p.status = RemarkStatus::Conflict;
+            p.reasons.push(format!("多个联系人生成相同备注「{value}」"));
+        }
+    }
+}
+
+/// Propose remarks for a batch of contacts, then run conflict checks.
+pub fn propose_batch(profiles: &[ContactProfile], rule: &RemarkRule) -> Vec<RemarkProposal> {
+    let mut proposals: Vec<RemarkProposal> = profiles.iter().map(|c| propose_remark(c, rule)).collect();
+    apply_conflict_checks(profiles, &mut proposals);
+    proposals
+}
+
+/// Apply an approved remark to a contact (records USER provenance).
+pub fn apply_remark(contact: &mut ContactProfile, new_remark: &str, confirmed_by: &str) {
+    if let Ok(field) = ContactField::observed(
+        new_remark,
+        SourceType::User,
+        &format!("remark rule confirmed by {confirmed_by}"),
+        None,
+        1.0,
+    ) {
+        contact.remark = field;
+    }
+}

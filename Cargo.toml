@@ -1,0 +1,55 @@
+[package]
+name = "contactpilot"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+description = "ContactPilot — AI-powered Contact Automation Agent (Computer Use + OCR + MCP + Mobile Automation), written in Rust"
+license = "Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/balongtan888/ContactPilot"
+keywords = ["ai-agent", "computer-use", "mcp", "ocr", "automation"]
+categories = ["command-line-utilities", "gui"]
+
+[lib]
+name = "contactpilot"
+path = "src/lib.rs"
+
+[[bin]]
+name = "contactpilot"
+path = "src/main.rs"
+
+[[bin]]
+name = "mock_windows_mcp"
+path = "src/bin/mock_windows_mcp.rs"
+doc = false
+
+[dependencies]
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+rusqlite = { version = "0.44", features = ["bundled", "backup"] }
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+clap = { version = "4", features = ["derive"] }
+rmcp = { version = "3.17", default-features = false, features = ["client", "transport-child-process", "transport-io", "server", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+fontdue = "0.9"
+base64 = "0.22"
+roxmltree = "0.20"
+rapidocr-core = { version = "0.3.1", optional = true }
+
+[dev-dependencies]
+anyhow = "1"
+
+[features]
+default = ["ocr"]
+ocr = ["dep:rapidocr-core"]
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2

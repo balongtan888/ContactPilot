@@ -1,0 +1,486 @@
+{
+  "collected_at": "2026-12-27",
+  "method": "GitHub MCP connector search_repositories (minimal_output=false); README fetched from raw.githubusercontent.com; Windows-MCP tool list read from repo README",
+  "repos": [
+    {
+      "category": "computer_use",
+      "full_name": "CursorTouch/Windows-MCP",
+      "url": "https://github.com/CursorTouch/Windows-MCP",
+      "stars": 13264,
+      "forks": 1426,
+      "license": "MIT",
+      "language": "Python",
+      "pushed_at": "2026-12-27T13:33:53Z",
+      "open_issues": 35,
+      "archived": false,
+      "note": "文档中给出的 microsoft/Windows-MCP 经核实不存在；GitHub 搜索与 repo 查询均无此仓库。实际活跃项目为 CursorTouch/Windows-MCP。MCP 工具含 Screenshot、Snapshot、Click、Type、Scroll、Move、Shortcut、Wait、WaitFor、App、PowerShell 等。"
+    },
+    {
+      "category": "computer_use",
+      "full_name": "browser-use/browser-use",
+      "url": "https://github.com/browser-use/browser-use",
+      "stars": 124482,
+      "forks": 14000,
+      "license": "MIT",
+      "language": "Python",
+      "pushed_at": "2026-12-26T16:58:17Z",
+      "open_issues": 538,
+      "archived": false
+    },
+    {
+      "category": "computer_use",
+      "full_name": "openinterpreter/openinterpreter",
+      "url": "https://github.com/openinterpreter/openinterpreter",
+      "stars": 69127,
+      "forks": 5957,
+      "license": "Apache-2.0",
+      "language": "Rust",
+      "pushed_at": "2026-12-27T09:05:02Z",
+      "open_issues": 47,
+      "archived": false,
+      "note": "原 OpenInterpreter/open-interpreter 仓库已更名为 openinterpreter/openinterpreter，定位转为 coding agent（Rust），不再是 GUI computer-use 执行层。"
+    },
+    {
+      "category": "computer_use",
+      "full_name": "Skyvern-AI/skyvern",
+      "url": "https://github.com/Skyvern-AI/skyvern",
+      "stars": 23768,
+      "forks": 2294,
+      "license": "AGPL-3.0",
+      "language": "Python",
+      "pushed_at": "2026-12-26T22:44:23Z",
+      "open_issues": 344,
+      "archived": false
+    },
+    {
+      "category": "vision_ocr",
+      "full_name": "PaddlePaddle/PaddleOCR",
+      "url": "https://github.com/PaddlePaddle/PaddleOCR",
+      "stars": 95047,
+      "forks": 11851,
+      "license": "Apache-2.0",
+      "language": "Python",
+      "pushed_at": "2026-12-03T07:14:18Z",
+      "open_issues": 352,
+      "archived": false
+    },
+    {
+      "category": "vision_ocr",
+      "full_name": "ultralytics/ultralytics",
+      "url": "https://github.com/ultralytics/ultralytics",
+      "stars": 64564,
+      "forks": 12158,
+      "license": "AGPL-3.0",
+      "language": "Python",
+      "pushed_at": "2026-12-27T14:09:06Z",
+      "open_issues": 41,
+      "archived": false
+    },
+    {
+      "category": "vision_ocr",
+      "full_name": "opencv/opencv",
+      "url": "https://github.com/opencv/opencv",
+      "stars": 92205,
+      "forks": 57205,
+      "license": "Apache-2.0",
+      "language": "C++",
+      "pushed_at": "2026-12-26T16:07:37Z",
+      "open_issues": 3122,
+      "archived": false
+    },
+    {
+      "category": "vision_ocr",
+      "full_name": "RapidAI/RapidOCR",
+      "url": "https://github.com/RapidAI/RapidOCR",
+      "stars": 8934,
+      "forks": 814,
+      "license": "Apache-2.0",
+      "language": "Python",
+      "pushed_at": "2026-12-27T03:28:59Z",
+      "open_issues": 48,
+      "archived": false,
+      "note": "补充候选：ONNX Runtime 本地推理、中英文 OCR，CPU 可运行，API: from rapidocr import RapidOCR"
+    },
+    {
+      "category": "vision_ocr",
+      "full_name": "JaidedAI/EasyOCR",
+      "url": "https://github.com/JaidedAI/EasyOCR",
+      "stars": 30249,
+      "forks": 3636,
+      "license": "Apache-2.0",
+      "language": "Python",
+      "pushed_at": "2026-11-13T00:06:56Z",
+      "open_issues": 554,
+      "archived": false,
+      "note": "补充候选：未入选默认后端（依赖 PyTorch，安装体积大）"
+    },
+    {
+      "category": "agent_framework",
+      "full_name": "langchain-ai/langgraph",
+      "url": "https://github.com/langchain-ai/langgraph",
+      "stars": 46860,
+      "forks": 8177,
+      "license": "MIT",
+      "language": "Python",
+      "pushed_at": "2026-12-27T12:17:30Z",
+      "open_issues": 561,
+      "archived": false
+    },
+    {
+      "category": "agent_framework",
+      "full_name": "microsoft/autogen",
+      "url": "https://github.com/microsoft/autogen",
+      "stars": 62047,
+      "forks": 9481,
+      "license": "CC-BY-4.0",
+      "language": "Python",
+      "pushed_at": "2026-11-12T10:19:36Z",
+      "open_issues": 1168,
+      "archived": true,
+      "note": "仓库已归档（archived=true），不宜作为新项目的主框架"
+    },
+    {
+      "category": "agent_framework",
+      "full_name": "crewAIInc/crewAI",
+      "url": "https://github.com/crewAIInc/crewAI",
+      "stars": 62301,
+      "forks": 9667,
+      "license": "MIT",
+      "language": "Python",
+      "pushed_at": "2026-12-27T09:16:34Z",
+      "open_issues": 1875,
+      "archived": false
+    },
+    {
+      "category": "agent_framework",
+      "full_name": "modelcontextprotocol/python-sdk",
+      "url": "https://github.com/modelcontextprotocol/python-sdk",
+      "stars": 25273,
+      "forks": 4331,
+      "license": "MIT",
+      "language": "Python",
+      "pushed_at": "2026-12-23T10:42:02Z",
+      "open_issues": 214,
+      "archived": false
+    },
+    {
+      "category": "mobile",
+      "full_name": "appium/appium",
+      "url": "https://github.com/appium/appium",
+      "stars": 22385,
+      "forks": 6318,
+      "license": "Apache-2.0",
+      "language": "TypeScript",
+      "pushed_at": "2026-12-27T12:39:12Z",
+      "open_issues": 51,
+      "archived": false
+    },
+    {
+      "category": "mobile",
+      "full_name": "Genymobile/scrcpy",
+      "url": "https://github.com/Genymobile/scrcpy",
+      "stars": 159323,
+      "forks": 14567,
+      "license": "Apache-2.0",
+      "language": "C",
+      "pushed_at": "2026-12-27T11:16:27Z",
+      "open_issues": 3000,
+      "archived": false
+    },
+    {
+      "category": "mobile",
+      "full_name": "openatx/uiautomator2",
+      "url": "https://github.com/openatx/uiautomator2",
+      "stars": 8616,
+      "forks": 1631,
+      "license": "MIT",
+      "language": "Java",
+      "pushed_at": "2026-12-25T01:00:54Z",
+      "open_issues": 185,
+      "archived": false,
+      "note": "补充候选：Android UIAutomator2 Python wrapper"
+    },
+    {
+      "category": "mobile",
+      "full_name": "appium/appium-uiautomator2-driver",
+      "url": "https://github.com/appium/appium-uiautomator2-driver",
+      "stars": 905,
+      "forks": 242,
+      "license": "Apache-2.0",
+      "language": "TypeScript",
+      "pushed_at": "2026-12-26T21:08:29Z",
+      "open_issues": 6,
+      "archived": false
+    },
+    {
+      "category": "data",
+      "full_name": "sqlalchemy/sqlalchemy",
+      "url": "https://github.com/sqlalchemy/sqlalchemy",
+      "stars": 12379,
+      "forks": 1906,
+      "license": "MIT",
+      "language": "Python",
+      "pushed_at": "2026-12-24T22:42:47Z",
+      "open_issues": 225,
+      "archived": false
+    },
+    {
+      "category": "data",
+      "full_name": "pydantic/pydantic",
+      "url": "https://github.com/pydantic/pydantic",
+      "stars": 30512,
+      "forks": 3435,
+      "license": "MIT",
+      "language": "Python",
+      "pushed_at": "2026-12-26T17:21:58Z",
+      "open_issues": 660,
+      "archived": false
+    },
+    {
+      "category": "data",
+      "full_name": "postgres/postgres",
+      "url": "https://github.com/postgres/postgres",
+      "stars": 23370,
+      "forks": 6126,
+      "license": "PostgreSQL License (GitHub: NOASSERTION)",
+      "language": "C",
+      "pushed_at": "2026-12-27T07:19:33Z",
+      "open_issues": 0,
+      "archived": false,
+      "note": "官方镜像仓库，不接受 PR"
+    },
+    {
+      "category": "wechat",
+      "full_name": "cluic/wxauto",
+      "url": "https://github.com/cluic/wxauto",
+      "stars": 7517,
+      "forks": 1411,
+      "license": "Apache-2.0",
+      "language": "Python",
+      "pushed_at": "2026-04-13T00:38:09Z",
+      "open_issues": 202,
+      "archived": false,
+      "note": "README 标注仅支持微信 3.9.X（Windows 10/11），并声明“禁止用于实际生产项目”；仅作参考实现，不直接依赖"
+    },
+    {
+      "category": "wechat",
+      "full_name": "cluic/wxauto4",
+      "url": "https://github.com/cluic/wxauto4",
+      "stars": 233,
+      "forks": 219,
+      "license": "未提供 LICENSE",
+      "language": "无",
+      "pushed_at": "2025-10-27T14:52:39Z",
+      "open_issues": 16,
+      "archived": false,
+      "note": "适配微信 4.0；仓库无许可证文件，不采用其代码"
+    },
+    {
+      "category": "wechat",
+      "full_name": "yinkaisheng/Python-UIAutomation-for-Windows",
+      "url": "https://github.com/yinkaisheng/Python-UIAutomation-for-Windows",
+      "stars": 3593,
+      "forks": 583,
+      "license": "Apache-2.0",
+      "language": "Python",
+      "pushed_at": "2026-06-02T03:43:03Z",
+      "open_issues": 153,
+      "archived": false,
+      "note": "补充候选：Windows UI Automation 的 Python 封装，可作为 Windows-MCP 之外的低层 UIA 备选"
+    },
+    {
+      "category": "wechat",
+      "full_name": "pywinauto/pywinauto",
+      "url": "https://github.com/pywinauto/pywinauto",
+      "stars": 6521,
+      "forks": 813,
+      "license": "BSD-3-Clause",
+      "language": "Python",
+      "pushed_at": "2026-11-08T16:40:46Z",
+      "open_issues": 527,
+      "archived": false,
+      "note": "补充候选：Windows GUI 自动化"
+    },
+    {
+      "category": "llm_runtime",
+      "full_name": "ollama/ollama",
+      "url": "https://github.com/ollama/ollama",
+      "stars": 191588,
+      "forks": 19928,
+      "license": "MIT",
+      "language": "Go",
+      "pushed_at": "2026-12-27T07:53:05Z",
+      "open_issues": 5380,
+      "archived": false,
+      "note": "本地运行 Qwen / DeepSeek / Llama 开源模型的运行时，OpenAI 兼容接口"
+    }
+  ],
+  "non_github_components": [
+    {
+      "name": "Android Debug Bridge (ADB)",
+      "source": "Android SDK Platform-Tools (developer.android.com)",
+      "license": "Android Software Development Kit License Agreement",
+      "note": "非 GitHub 仓库"
+    },
+    {
+      "name": "SQLite",
+      "source": "sqlite.org",
+      "license": "Public Domain",
+      "note": "非 GitHub 仓库，Python 标准库 sqlite3 内置"
+    }
+  ],
+  "selection": {
+    "language": "Rust (whole project)",
+    "agent_framework": "No external multi-agent framework: a deterministic Rust TaskEngine state machine (src/planner.rs + src/engine.rs) with an optional OpenAI-compatible LLM fallback. LangGraph/AutoGen/CrewAI were rejected for this scope (Python-only / archived / overkill).",
+    "mcp": "rmcp 3.17 (official Rust MCP SDK, Apache-2.0); client over stdio, plus a mock_windows_mcp server binary for tests",
+    "computer_use_windows": "CursorTouch/Windows-MCP (MIT) via MCP stdio, tool names/arguments verified from its source; mocked in tests by mock_windows_mcp",
+    "ocr_default": "rapidocr-core 0.3.1 (Apache-2.0) + PP-OCRv6 small models on ONNX Runtime (ort), pure Rust",
+    "ocr_optional": "feature flag: disable `ocr` (--no-default-features) to build without ONNX Runtime; UnavailableOcrEngine fails loudly (no fake text)",
+    "image_preprocess": "none needed beyond the `image` crate for synthetic fixtures",
+    "mobile_android": "ADB (`adb exec-out screencap -p`, `uiautomator dump`) parsed with roxmltree; no Appium/uiautomator2 runtime dependency; writes guarded",
+    "data": "SQLite via bundled rusqlite 0.44 (contacts, tags, remark history, tasks, previews, reports, capabilities, audit, meta); backup/restore + JSON export/import",
+    "llm": "OpenAI-compatible HTTP (reqwest blocking); Qwen / DeepSeek / Llama / Ollama / vLLM etc. Never authoritative: LLM output is candidate-only.",
+    "synthetic_fixtures": "image + fontdue renderer (src/synth.rs) with locally installed CJK font; clearly labelled synthetic",
+    "rejected": [
+      "microsoft/autogen（已归档）",
+      "Skyvern-AI/skyvern（AGPL-3.0，浏览器场景）",
+      "ultralytics/ultralytics（AGPL-3.0，不进默认依赖）",
+      "cluic/wxauto（README 禁止实际生产使用；仅参考）",
+      "cluic/wxauto4（无 LICENSE）",
+      "openinterpreter/openinterpreter（已转型为 coding agent）",
+      "pure-onnx-ocr（无 LICENSE）",
+      "ocrs（仅拉丁字符，不支持中文 PP-OCR 模型）",
+      "rig（仅 rc 版本，本项目 LLM 需求简单，改用小型 OpenAI 兼容客户端）",
+      "Python 原型（按用户要求全部重写为 Rust 并删除）"
+    ]
+  },
+  "updated_at": "2026-12-27",
+  "implementation_language": "Rust (whole project rewritten from a Python prototype to Rust per user requirement; no Python source remains)",
+  "rust_stack": [
+    {
+      "component": "ocr",
+      "crate": "rapidocr-core",
+      "version": "0.3.1",
+      "repo": "https://github.com/White-NX/rapidocr-rs",
+      "license": "Apache-2.0",
+      "decision": "adopted (default OCR, feature `ocr`)",
+      "note": "Pure-Rust bindings to RapidOCR (PP-OCR models on ONNX Runtime via ort). Model set ppocrv6-small downloads into ./models; runs real OCR on CPU. Low star count (small project) so it is isolated behind the OcrEngine trait and can be disabled with --no-default-features."
+    },
+    {
+      "component": "ocr-onnx-runtime",
+      "crate": "ort / ort-sys",
+      "version": "2.0.0-rc.15",
+      "repo": "https://github.com/pykeio/ort",
+      "license": "MIT OR Apache-2.0",
+      "decision": "transitive (via rapidocr-core)",
+      "note": "Static linking to prebuilt ONNX Runtime 1.31.0 (MIT). Release-candidate crate; binary fetched from cdn.pyke.io by ort-sys or placed manually in the ORT cache dir."
+    },
+    {
+      "component": "ocr-backends-not-selected",
+      "crate": "pure-onnx-ocr / ocrs",
+      "version": "-",
+      "license": "no LICENSE file / MPL-2.0 (ocrs)",
+      "decision": "rejected",
+      "note": "pure-onnx-ocr has no LICENSE file; ocrs only supports Latin scripts and lacks Chinese PP-OCR models."
+    },
+    {
+      "component": "mcp",
+      "crate": "rmcp",
+      "version": "3.17.0",
+      "repo": "https://github.com/modelcontextprotocol/rust-sdk",
+      "license": "Apache-2.0",
+      "decision": "adopted (official MCP Rust SDK)",
+      "note": "Client (TokioChildProcess) + server (stdio) used by McpStdioClient, WindowsMcpBackend and the mock_windows_mcp binary."
+    },
+    {
+      "component": "llm",
+      "crate": "rig",
+      "version": "0.48.0-rc.3",
+      "repo": "https://github.com/0xPlaygrounds/rig",
+      "license": "MIT",
+      "decision": "evaluated, not adopted",
+      "note": "Only a release-candidate; ContactPilot talks to any OpenAI-compatible /chat/completions endpoint via a small reqwest client (src/llm.rs) and uses the LLM only as an optional fallback planner / tag suggester / field-candidate extractor."
+    },
+    {
+      "component": "llm-http",
+      "crate": "reqwest",
+      "version": "0.12",
+      "license": "MIT OR Apache-2.0",
+      "decision": "adopted (blocking + rustls)"
+    },
+    {
+      "component": "storage",
+      "crate": "rusqlite",
+      "version": "0.44 (bundled SQLite, backup)",
+      "license": "MIT",
+      "decision": "adopted",
+      "note": "SQLite bundled so no system dependency; Connection::backup powers backup/restore; JSON export/import available."
+    },
+    {
+      "component": "cli",
+      "crate": "clap",
+      "version": "4",
+      "license": "MIT OR Apache-2.0",
+      "decision": "adopted (derive)"
+    },
+    {
+      "component": "imaging-synthetic",
+      "crate": "image + fontdue",
+      "version": "0.25 / 0.9",
+      "license": "MIT OR Apache-2.0 / MIT OR Apache-2.0 OR Zlib",
+      "decision": "adopted",
+      "note": "Renders synthetic CJK contact pages (src/synth.rs) for OCR tests and demos; labelled synthetic, never presented as real WeChat screenshots."
+    },
+    {
+      "component": "android-xml",
+      "crate": "roxmltree",
+      "version": "0.20",
+      "license": "MIT OR Apache-2.0",
+      "decision": "adopted",
+      "note": "Parses `uiautomator dump` XML."
+    },
+    {
+      "component": "serialization",
+      "crate": "serde + serde_json",
+      "version": "1",
+      "license": "MIT OR Apache-2.0",
+      "decision": "adopted"
+    },
+    {
+      "component": "time-ids",
+      "crate": "chrono + uuid",
+      "version": "0.4 / 1",
+      "license": "MIT OR Apache-2.0",
+      "decision": "adopted"
+    },
+    {
+      "component": "errors",
+      "crate": "thiserror",
+      "version": "2",
+      "license": "MIT OR Apache-2.0",
+      "decision": "adopted"
+    },
+    {
+      "component": "async-runtime",
+      "crate": "tokio",
+      "version": "1",
+      "license": "MIT",
+      "decision": "adopted",
+      "note": "Used by rmcp stdio transport and mock_windows_mcp; engine stays synchronous."
+    },
+    {
+      "component": "regex",
+      "crate": "regex",
+      "version": "1",
+      "license": "MIT OR Apache-2.0",
+      "decision": "adopted"
+    },
+    {
+      "component": "base64",
+      "crate": "base64",
+      "version": "0.22",
+      "license": "MIT OR Apache-2.0",
+      "decision": "adopted"
+    }
+  ]
+}

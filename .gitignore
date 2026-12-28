@@ -1,0 +1,34 @@
+# Rust build output
+/target/
+**/*.rs.bk
+
+# Local data (privacy first: never commit databases, model caches or screenshots)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.db-journal
+/contactpilot.db*
+/contactpilot.sim.json
+/data/
+/backups/
+/models/
+*.png
+*.jpg
+*.jpeg
+!docs/assets/**/*.png
+!examples/**/*.png
+
+# Environment / secrets
+.env
+.env.*
+*.local
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+# Vendored ONNX Runtime shared library (fetch with scripts/fetch_onnxruntime.sh)
+/vendor/onnxruntime/

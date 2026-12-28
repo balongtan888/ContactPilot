@@ -1,0 +1,7 @@
+# Use the official ONNX Runtime shared library placed in vendor/onnxruntime
+# by scripts/fetch_onnxruntime.sh (see README "OCR 引擎"). This avoids linking
+# the Pyke static bundle, which requires a newer libstdc++/glibc than many
+# Linux distributions ship.
+[env]
+ORT_LIB_LOCATION = { value = "vendor/onnxruntime/lib", relative = true }
+ORT_PREFER_DYNAMIC_LINK = "1"
