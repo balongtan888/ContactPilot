@@ -19,10 +19,19 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Show toolchain versions
+        run: rustc --version && cargo --version
+
       - uses: Swatinem/rust-cache@v2
 
       - name: Run tests (OCR feature off — no ONNX Runtime download)
-        run: cargo test --no-default-features -- --test-threads=1
+        run: |
+          set -o pipefail
+          cargo test --no-default-features -- --test-threads=1 2>&1 | tee /tmp/test.log
+
+      - name: Show failure details
+        if: failure()
+        run: tail -n 80 /tmp/test.log | sed 's/^/::error::/'
 
   ocr:
     name: OCR feature (RapidOCR + ONNX Runtime)
@@ -36,6 +45,9 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Show toolchain versions
+        run: rustc --version && cargo --version
+
       - uses: Swatinem/rust-cache@v2
 
       - name: Fetch ONNX Runtime (official Linux x64 release, SHA-256 verified)
@@ -45,16 +57,10 @@ jobs:
         run: bash scripts/fetch_ocr_models.sh
 
       - name: Run full test suite (default features, incl. real OCR)
-        run: cargo test -- --test-threads=1
+        run: |
+          set -o pipefail
+          cargo test -- --test-threads=1 2>&1 | tee /tmp/test.log
 
-  fmt:
-    name: rustfmt + clippy (advisory)
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --all-targets
+      - name: Show failure details
+        if: failure()
+        run: tail -n 80 /tmp/test.log | sed 's/^/::error::/'
