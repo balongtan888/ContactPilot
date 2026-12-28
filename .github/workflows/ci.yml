@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    name: Rust tests (no default features)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run tests (OCR feature off — no ONNX Runtime download)
+        run: cargo test --no-default-features -- --test-threads=1
+
+  ocr:
+    name: OCR feature (RapidOCR + ONNX Runtime)
+    runs-on: ubuntu-latest
+    env:
+      LD_LIBRARY_PATH: ${{ github.workspace }}/vendor/onnxruntime/lib
+      CONTACTPILOT_TEST_MODELS_DIR: ${{ github.workspace }}/models
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Fetch ONNX Runtime (official Linux x64 release, SHA-256 verified)
+        run: bash scripts/fetch_onnxruntime.sh
+
+      - name: Fetch PP-OCRv6 small models (SHA-256 verified)
+        run: bash scripts/fetch_ocr_models.sh
+
+      - name: Run full test suite (default features, incl. real OCR)
+        run: cargo test -- --test-threads=1
+
+  fmt:
+    name: rustfmt + clippy (advisory)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets
