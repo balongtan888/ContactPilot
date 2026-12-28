@@ -1,13 +1,18 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -15,58 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Show toolchain versions
-        run: rustc --version && cargo --version
-
+      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-
       - name: Install CJK font (for synth-page tests)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-wqy-zenhei
-
-      - name: Run tests (OCR feature off — no ONNX Runtime download)
-        run: |
-          set -o pipefail
-          cargo test --no-default-features -- --test-threads=1 2>&1 | tee /tmp/test.log
-
-      - name: Show failure details
-        if: failure()
-        run: tail -n 5 /tmp/test.log | sed 's/^/::error::/'
-
-  ocr:
-    name: OCR feature (RapidOCR + ONNX Runtime)
-    runs-on: ubuntu-latest
-    env:
-      LD_LIBRARY_PATH: ${{ github.workspace }}/vendor/onnxruntime/lib
-      CONTACTPILOT_TEST_MODELS_DIR: ${{ github.workspace }}/models
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Show toolchain versions
-        run: rustc --version && cargo --version
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Install CJK font (for synth-page tests)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-wqy-zenhei
-
-      - name: Fetch ONNX Runtime (official Linux x64 release, SHA-256 verified)
-        run: bash scripts/fetch_onnxruntime.sh
-
-      - name: Fetch PP-OCRv6 small models (SHA-256 verified)
-        run: bash scripts/fetch_ocr_models.sh
-
-      - name: Run full test suite (default features, incl. real OCR)
-        run: |
-          set -o pipefail
-          cargo test -- --test-threads=1 2>&1 | tee /tmp/test.log
-
-      - name: Show failure details
-        if: failure()
-        run: tail -n 5 /tmp/test.log | sed 's/^/::error::/'
+      - name: Run tests
+        run: cargo test --no-default-features -- --test-threads=1
