@@ -48,6 +48,14 @@ pub enum EngineError {
     Other(String),
 }
 
+fn non_empty_string_filter(key: &str, value: &Value) -> Result<Option<String>, EngineError> {
+    let s = value.as_str().ok_or_else(|| {
+        EngineError::InvalidState(format!("filters.{key} 必须是字符串"))
+    })?;
+    let trimmed = s.trim();
+    Ok((!trimmed.is_empty()).then(|| trimmed.to_string()))
+}
+
 pub struct TaskEngine<'a> {
     pub storage: &'a Storage,
     pub adapter: Box<dyn PlatformAdapter>,
@@ -178,7 +186,7 @@ impl<'a> TaskEngine<'a> {
             created_at: utcnow(),
         };
         let contacts = self.storage.list_contacts(Some(self.adapter.platform()))?;
-        let selected = self.select_contacts(&contacts, &plan.filters);
+        let selected = self.select_contacts(&contacts, &plan.filters)?;
         if selected.is_empty() && !contacts.is_empty() {
             preview
                 .warnings
@@ -976,7 +984,7 @@ impl<'a> TaskEngine<'a> {
 
     fn execute_query(&mut self, plan: &mut TaskPlan) -> Result<(), EngineError> {
         let contacts = self.storage.list_contacts(Some(self.adapter.platform()))?;
-        let selected = self.select_contacts(&contacts, &plan.filters);
+        let selected = self.select_contacts(&contacts, &plan.filters)?;
         let (count, result) = match plan.intent {
             TaskIntent::FindNoRemark => {
                 let rows: Vec<Value> = selected
@@ -1070,74 +1078,92 @@ impl<'a> TaskEngine<'a> {
     /// Apply filter JSON to contacts. Supported filters: `company` (substring),
     /// `same_company` (must have a company), `tag` (by tag or textual match),
     /// `category` (any tag in that catalog category). Empty filters = all.
+    ///
+    /// The filter object is validated strictly: an unknown key or a value of
+    /// the wrong type is an error instead of being silently ignored, because a
+    /// dropped filter would widen a mutating batch to unintended contacts.
     pub fn select_contacts(
         &self,
         contacts: &[ContactProfile],
         filters: &Value,
-    ) -> Vec<ContactProfile> {
-        let company = filters
-            .get("company")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim())
-            .filter(|s| !s.is_empty());
-        let tag = filters
-            .get("tag")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim())
-            .filter(|s| !s.is_empty());
-        let category = filters
-            .get("category")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim())
-            .filter(|s| !s.is_empty());
-        let same_company = filters
-            .get("same_company")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        contacts
+    ) -> Result<Vec<ContactProfile>, EngineError> {
+        let obj = filters.as_object().ok_or_else(|| {
+            EngineError::InvalidState("filters 必须是 JSON 对象".to_string())
+        })?;
+        let mut company: Option<String> = None;
+        let mut tag: Option<String> = None;
+        let mut category: Option<String> = None;
+        let mut same_company = false;
+        for (key, value) in obj {
+            match key.as_str() {
+                "company" => {
+                    company = non_empty_string_filter(key, value)?;
+                }
+                "tag" => {
+                    tag = non_empty_string_filter(key, value)?;
+                }
+                "category" => {
+                    category = non_empty_string_filter(key, value)?;
+                }
+                "same_company" => {
+                    same_company = value.as_bool().ok_or_else(|| {
+                        EngineError::InvalidState(
+                            "filters.same_company 必须是布尔值".to_string(),
+                        )
+                    })?;
+                }
+                other => {
+                    return Err(EngineError::InvalidState(format!(
+                        "filters 含未知字段: {other}"
+                    )));
+                }
+            }
+        }
+        let company_lower = company.as_deref().map(str::to_lowercase);
+        let category_tags: Vec<String> = category
+            .as_deref()
+            .map(|category| {
+                self.tag_catalog
+                    .tags()
+                    .iter()
+                    .filter(|d| d.category == category)
+                    .map(|d| d.name.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(contacts
             .iter()
             .filter(|c| {
-                if same_company {
-                    let has_company = c
+                if same_company
+                    && !c
                         .field_value("company")
                         .map(|v| !v.trim().is_empty())
-                        .unwrap_or(false);
-                    if !has_company {
-                        return false;
-                    }
+                        .unwrap_or(false)
+                {
+                    return false;
                 }
-                if let Some(company) = company {
-                    let needle = company.to_lowercase();
+                if let Some(needle) = company_lower.as_deref() {
                     let hit = c
                         .field_value("company")
-                        .map(|v| v.to_lowercase().contains(&needle))
+                        .map(|v| v.to_lowercase().contains(needle))
                         .unwrap_or(false)
-                        || c.searchable_text().to_lowercase().contains(&needle);
+                        || c.searchable_text().to_lowercase().contains(needle);
                     if !hit {
                         return false;
                     }
                 }
-                if let Some(tag) = tag {
+                if let Some(tag) = tag.as_deref() {
                     if !self.matches_tag_filter(c, tag) {
                         return false;
                     }
                 }
-                if let Some(category) = category {
-                    let cat_tags: Vec<String> = self
-                        .tag_catalog
-                        .tags()
+                category.is_none()
+                    || category_tags
                         .iter()
-                        .filter(|d| d.category == category)
-                        .map(|d| d.name.clone())
-                        .collect();
-                    if !cat_tags.iter().any(|t| self.matches_tag_filter(c, t)) {
-                        return false;
-                    }
-                }
-                true
+                        .any(|t| self.matches_tag_filter(c, t))
             })
             .cloned()
-            .collect()
+            .collect())
     }
 
     fn matches_tag_filter(&self, contact: &ContactProfile, tag: &str) -> bool {

@@ -2,6 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.15.0] - 2026-12-30
+
+### Fixed
+- `select_contacts` 严格校验 filters：必须为对象，仅接受 company/tag/category（字符串）与 same_company（布尔），未知字段或错误类型返回 InvalidState，不再静默忽略并扩大批量写入选人范围；同时把公司关键词小写化与分类标签计算移出逐联系人闭包，减少重复分配；新增预览畸形 filters 回归测试。
+- `Storage::list_tasks` / `list_audit` 在绑定 SQLite `LIMIT` 前校验 usize→i64 转换，超限返回明确错误，避免溢出为负数后 `LIMIT -1` 变为无限制返回全表；新增超限回归测试。
+
 ## [0.14.0] - 2026-12-29
 
 ### Fixed

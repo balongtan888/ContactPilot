@@ -433,3 +433,18 @@ fn failed_restore_staging_keeps_live_connection_and_data() {
         .collect();
     assert!(temp_leftovers.is_empty(), "{temp_leftovers:?}");
 }
+
+#[test]
+fn oversized_list_limits_are_rejected_instead_of_disabling_the_limit() {
+    let storage = mem_storage();
+    for err in [
+        storage.list_tasks(usize::MAX).unwrap_err(),
+        storage.list_audit(usize::MAX, None).unwrap_err(),
+        storage.list_audit(usize::MAX, Some("task.created")).unwrap_err(),
+    ] {
+        let msg = err.to_string();
+        assert!(msg.contains("exceeds SQLite max"), "{msg}");
+    }
+    assert!(storage.list_tasks(0).unwrap().is_empty());
+    assert!(storage.list_audit(0, None).unwrap().is_empty());
+}

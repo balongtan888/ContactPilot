@@ -33,6 +33,15 @@ pub enum StorageError {
 
 pub type Result<T> = std::result::Result<T, StorageError>;
 
+fn sqlite_limit(limit: usize, what: &str) -> Result<i64> {
+    i64::try_from(limit).map_err(|_| {
+        StorageError::Other(format!(
+            "{what} limit {limit} exceeds SQLite max ({})",
+            i64::MAX
+        ))
+    })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemarkHistoryRecord {
     pub id: i64,
@@ -425,10 +434,11 @@ impl Storage {
     }
 
     pub fn list_tasks(&self, limit: usize) -> Result<Vec<TaskPlan>> {
+        let limit = sqlite_limit(limit, "list_tasks")?;
         let mut stmt = self
             .conn
             .prepare("SELECT payload FROM tasks ORDER BY created_at DESC LIMIT ?1")?;
-        let rows = stmt.query_map(params![limit as i64], |r| r.get::<_, String>(0))?;
+        let rows = stmt.query_map(params![limit], |r| r.get::<_, String>(0))?;
         let mut out = Vec::new();
         for row in rows {
             out.push(serde_json::from_str::<TaskPlan>(&row?)?);
@@ -606,6 +616,7 @@ impl Storage {
     }
 
     pub fn list_audit(&self, limit: usize, action: Option<&str>) -> Result<Vec<AuditEntry>> {
+        let limit = sqlite_limit(limit, "list_audit")?;
         let mut out = Vec::new();
         let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<(
             i64,
@@ -631,7 +642,7 @@ impl Storage {
                 "SELECT id, ts, actor, action, entity, entity_id, detail FROM audit_log
                  WHERE action = ?1 ORDER BY id DESC LIMIT ?2",
             )?;
-            let rows = stmt.query_map(params![action, limit as i64], map_row)?;
+            let rows = stmt.query_map(params![action, limit], map_row)?;
             for row in rows {
                 out.push(row_to_audit(row?)?);
             }
@@ -640,7 +651,7 @@ impl Storage {
                 "SELECT id, ts, actor, action, entity, entity_id, detail FROM audit_log
                  ORDER BY id DESC LIMIT ?1",
             )?;
-            let rows = stmt.query_map(params![limit as i64], map_row)?;
+            let rows = stmt.query_map(params![limit], map_row)?;
             for row in rows {
                 out.push(row_to_audit(row?)?);
             }

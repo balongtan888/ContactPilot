@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use contactpilot::demo;
 use contactpilot::engine::TaskEngine;
 use contactpilot::llm::LlmClient;
-use contactpilot::models::{SourceType, TaskIntent, TaskStatus};
+use contactpilot::models::{SourceType, TaskIntent, TaskPlan, TaskStatus};
 use contactpilot::ocr::UnavailableOcrEngine;
 use contactpilot::planner::TaskPlanner;
 use contactpilot::platform::simulated::{SimState, SimulatedPlatform};
@@ -529,4 +529,36 @@ fn planner_clamps_remark_length_and_engine_rejects_non_boolean_permission_flag()
     assert_eq!(plan.params["rule"]["max_length"], 1);
     let plan = planner.plan("把联系人名字的写法换成姓名加公司那种");
     assert_eq!(plan.params["rule"]["max_length"], 256);
+}
+
+#[test]
+fn engine_rejects_malformed_or_unknown_filters_instead_of_widening_selection() {
+    let storage = Storage::open(":memory:").unwrap();
+    let adapter = SimulatedPlatform::new(demo::demo_state());
+    let mut engine = TaskEngine::new(&storage, Box::new(adapter), Box::new(UnavailableOcrEngine));
+    let synced = engine.sync_contacts().unwrap();
+    assert!(synced > 0);
+
+    for (bad_filters, needle) in [
+        (json!({"company": ["华为"]}), "filters.company 必须是字符串"),
+        (json!({"company": null}), "filters.company 必须是字符串"),
+        (json!({"same_company": "yes"}), "filters.same_company 必须是布尔值"),
+        (json!({"compnay": "华为"}), "未知字段"),
+        (json!(["华为"]), "filters 必须是 JSON 对象"),
+    ] {
+        let mut plan = TaskPlan::new("批量改备注", TaskIntent::BatchRemark, "测试", "test");
+        plan.filters = bad_filters.clone();
+        let err = engine.preview_plan(&plan).unwrap_err();
+        assert!(
+            err.to_string().contains(needle),
+            "filters={bad_filters}: expected {needle:?}, got {err}"
+        );
+    }
+
+    let contacts = storage.list_contacts(Some("wechat_sim")).unwrap();
+    let selected = engine
+        .select_contacts(&contacts, &json!({"company": "机器人", "same_company": true}))
+        .unwrap();
+    assert!(!selected.is_empty());
+    assert!(selected.iter().all(|c| c.field_value("company").is_some()));
 }
