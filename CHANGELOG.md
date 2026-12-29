@@ -2,6 +2,14 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.7.0] - 2026-12-29
+
+### Changed
+- 文本抽取的 3 个正则改为 `OnceLock` 静态缓存，批量处理 OCR 文本时不再每次调用都重新编译正则。
+
+### Fixed
+- `last_contact` 为未来日期时不再被标记为“活跃”并输出负的“距今”天数，避免脏日期污染联系状态；补充回归测试。
+
 ## [0.6.0] - 2026-12-29
 
 ### Changed

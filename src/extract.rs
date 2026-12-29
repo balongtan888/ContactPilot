@@ -4,6 +4,7 @@
 //! candidates (`verified = false`) until a human accepts them.
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -170,15 +171,31 @@ fn put(
     }
 }
 
+struct ExtractRegexes {
+    phone: Regex,
+    email: Regex,
+    labeled: Regex,
+}
+
+fn regexes() -> &'static ExtractRegexes {
+    static REGEXES: OnceLock<ExtractRegexes> = OnceLock::new();
+    REGEXES.get_or_init(|| ExtractRegexes {
+        phone: Regex::new(r"(?:\+?86[-\s]?)?(1[3-9]\d(?:[-\s]?\d){8})")
+            .expect("valid phone regex"),
+        email: Regex::new(r"([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})")
+            .expect("valid email regex"),
+        labeled: Regex::new(r"^([A-Za-z\u{4e00}-\u{9fff}\-]{1,10})\s*[:：]\s*(.+)$")
+            .expect("valid label regex"),
+    })
+}
+
 /// Extract candidate fields from arbitrary text (one or more lines).
 pub fn extract_from_text(text: &str) -> BTreeMap<String, ExtractedField> {
     let mut out: BTreeMap<String, ExtractedField> = BTreeMap::new();
-    let phone_re =
-        Regex::new(r"(?:\+?86[-\s]?)?(1[3-9]\d(?:[-\s]?\d){8})").expect("valid phone regex");
-    let email_re = Regex::new(r"([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})")
-        .expect("valid email regex");
-    let labeled_re = Regex::new(r"^([A-Za-z\u{4e00}-\u{9fff}\-]{1,10})\s*[:：]\s*(.+)$")
-        .expect("valid label regex");
+    let regexes = regexes();
+    let phone_re = &regexes.phone;
+    let email_re = &regexes.email;
+    let labeled_re = &regexes.labeled;
 
     let normalized = text.replace('\r', "\n");
     let lines: Vec<String> = normalized

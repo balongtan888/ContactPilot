@@ -252,6 +252,41 @@ fn personal_relation_and_stale_contact_suggestions() {
     assert!(tags.contains(&"沉睡".to_string()), "{tags:?}");
 }
 
+#[test]
+fn future_last_contact_date_is_not_reported_as_active() {
+    let catalog = TagCatalog::standard();
+    let mut future_dated = profile_with("赵敏", Some("重庆某某科技有限公司"), Some("经理"));
+    let future = (chrono::Utc::now().date_naive() + chrono::Duration::days(10))
+        .format("%Y-%m-%d")
+        .to_string();
+    future_dated
+        .set_observed(
+            "last_contact",
+            &future,
+            SourceType::Platform,
+            "test",
+            None,
+            1.0,
+        )
+        .unwrap();
+    let suggestions = catalog.suggest(&future_dated);
+    assert!(
+        !suggestions.iter().any(|s| s.tag == "活跃"),
+        "future date must not produce a negative day count / active tag: {:?}",
+        suggestions
+            .iter()
+            .map(|s| (&s.tag, &s.reason))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        !suggestions
+            .iter()
+            .any(|s| s.reason.contains("距今 -")),
+        "{:?}",
+        suggestions
+    );
+}
+
 // ------------------------------------------------------------------- remark
 
 #[test]

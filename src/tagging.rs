@@ -239,14 +239,19 @@ impl TagCatalog {
         }
 
         // Contact status from the optional `last_contact` date.
+        let today = Utc::now().date_naive();
         match contact.field_value("last_contact").and_then(parse_date) {
-            Some(date) => {
-                let days = (Utc::now().date_naive() - date).num_days();
+            Some(date) if date <= today => {
+                let days = (today - date).num_days();
                 if days > 90 {
                     push("沉睡", 0.75, &format!("最近联系距今 {days} 天"));
                 } else if days <= 30 {
                     push("活跃", 0.75, &format!("最近联系距今 {days} 天"));
                 }
+            }
+            Some(_) => {
+                // Future dates are bad data (clock skew or typo): do not mark
+                // the contact as "活跃" with a negative day count.
             }
             None => {
                 if contact.tags.is_empty() {
