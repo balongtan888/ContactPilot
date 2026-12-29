@@ -112,7 +112,9 @@ fn extract_labeled_fields_from_detail_text() {
 
 #[test]
 fn compound_labels_prefer_trailing_field_noun() {
-    let fields = extract_from_text("姓名：张伟\n公司邮箱：zhangwei@corp.example\n公司名称：重庆某某科技有限公司");
+    let fields = extract_from_text(
+        "姓名：张伟\n公司邮箱：zhangwei@corp.example\n公司名称：重庆某某科技有限公司",
+    );
     assert_eq!(fields["email"].value, "zhangwei@corp.example");
     assert_eq!(fields["company"].value, "重庆某某科技有限公司");
     assert_eq!(fields["email"].rule, "label:email");
@@ -292,9 +294,7 @@ fn future_last_contact_date_is_not_reported_as_active() {
             .collect::<Vec<_>>()
     );
     assert!(
-        !suggestions
-            .iter()
-            .any(|s| s.reason.contains("距今 -")),
+        !suggestions.iter().any(|s| s.reason.contains("距今 -")),
         "{:?}",
         suggestions
     );

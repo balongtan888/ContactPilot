@@ -82,10 +82,12 @@ fn import_json_validates_and_replaces_atomically() {
         .unwrap_err();
     assert!(matches!(err, contactpilot::storage::StorageError::Json(_)));
     assert_eq!(storage.count_contacts().unwrap(), 1);
-    assert!(storage.get_contact_by_key("wechat_sim", "wx_original")
+    assert!(storage
+        .get_contact_by_key("wechat_sim", "wx_original")
         .unwrap()
         .is_some());
-    assert!(storage.get_contact_by_key("wechat_sim", "wx_incoming")
+    assert!(storage
+        .get_contact_by_key("wechat_sim", "wx_incoming")
         .unwrap()
         .is_none());
 
@@ -97,7 +99,8 @@ fn import_json_validates_and_replaces_atomically() {
         .import_json(&json!({"contacts": [incoming_value]}), true)
         .unwrap();
     assert_eq!(imported, 1);
-    assert!(storage.get_contact_by_key("wechat_sim", "wx_original")
+    assert!(storage
+        .get_contact_by_key("wechat_sim", "wx_original")
         .unwrap()
         .is_none());
     incoming = storage
@@ -328,6 +331,12 @@ fn backup_restore_and_export_import() {
         .unwrap()
         .unwrap();
     assert_eq!(restored.tags, vec!["客户".to_string()]);
+    let temp_leftovers: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+        .collect();
+    assert!(temp_leftovers.is_empty(), "{temp_leftovers:?}");
     let raw = rusqlite::Connection::open(&db_path).unwrap();
     let journal: String = raw
         .query_row("PRAGMA journal_mode", [], |r| r.get(0))
@@ -355,7 +364,6 @@ fn backup_restore_and_export_import() {
     );
 }
 
-
 #[test]
 fn restore_rejects_live_database_and_hardlink_without_losing_data() {
     let dir = temp_dir("restore_live_guard");
@@ -375,4 +383,53 @@ fn restore_rejects_live_database_and_hardlink_without_losing_data() {
     assert!(err.to_string().contains("live database"), "{err}");
     assert_eq!(storage.count_contacts().unwrap(), 1);
     assert!(storage.get_contact(&p.id).unwrap().is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn failed_restore_staging_keeps_live_connection_and_data() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = temp_dir("restore_failed_staging");
+    let live_dir = root.join("live");
+    let backup_dir = root.join("backups");
+    fs::create_dir_all(&live_dir).unwrap();
+    fs::create_dir_all(&backup_dir).unwrap();
+    let db_path = live_dir.join("cp.db");
+    let db_url = format!("sqlite://{}", db_path.display());
+    let mut storage = Storage::open(&db_url).unwrap();
+    let mut p = sample_profile("wx_live_after_backup");
+    storage.upsert_contact(&mut p).unwrap();
+
+    let backup_path = backup_dir.join("snapshot.db");
+    storage.backup(&backup_path).unwrap();
+    let mut after = sample_profile("wx_written_later");
+    storage.upsert_contact(&mut after).unwrap();
+
+    // A read-only live directory lets the backup probe succeed but makes
+    // creating the restore staging file in the live directory fail.
+    let original_perms = fs::metadata(&live_dir).unwrap().permissions();
+    let mut readonly = original_perms.clone();
+    readonly.set_mode(0o555);
+    fs::set_permissions(&live_dir, readonly).unwrap();
+    let result = storage.restore(&backup_path);
+    fs::set_permissions(&live_dir, original_perms).unwrap();
+
+    let err = result.unwrap_err();
+    assert!(
+        matches!(err, contactpilot::storage::StorageError::Io(_)),
+        "{err}"
+    );
+    // The original connection must still work and retain post-backup data.
+    assert_eq!(storage.count_contacts().unwrap(), 2);
+    assert!(storage.get_contact(&p.id).unwrap().is_some());
+    let mut extra = sample_profile("wx_still_writable");
+    storage.upsert_contact(&mut extra).unwrap();
+    assert_eq!(storage.count_contacts().unwrap(), 3);
+    let temp_leftovers: Vec<_> = fs::read_dir(&live_dir)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+        .collect();
+    assert!(temp_leftovers.is_empty(), "{temp_leftovers:?}");
 }

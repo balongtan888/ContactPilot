@@ -131,10 +131,7 @@ pub fn is_likely_person_name(raw: &str) -> bool {
 }
 
 fn label_map(label: &str) -> Option<&'static str> {
-    let lower = label
-        .trim()
-        .trim_end_matches(['：', ':'])
-        .trim();
+    let lower = label.trim().trim_end_matches(['：', ':']).trim();
     if lower.eq_ignore_ascii_case("e-mail")
         || lower.eq_ignore_ascii_case("email")
         || lower == "电子邮箱"
@@ -196,8 +193,7 @@ struct ExtractRegexes {
 fn regexes() -> &'static ExtractRegexes {
     static REGEXES: OnceLock<ExtractRegexes> = OnceLock::new();
     REGEXES.get_or_init(|| ExtractRegexes {
-        phone: Regex::new(r"(?:\+?86[-\s]?)?(1[3-9]\d(?:[-\s]?\d){8})")
-            .expect("valid phone regex"),
+        phone: Regex::new(r"(?:\+?86[-\s]?)?(1[3-9]\d(?:[-\s]?\d){8})").expect("valid phone regex"),
         email: Regex::new(r"([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})")
             .expect("valid email regex"),
         labeled: Regex::new(r"^([A-Za-z\u{4e00}-\u{9fff}\-]{1,10})\s*[:：]\s*(.+)$")

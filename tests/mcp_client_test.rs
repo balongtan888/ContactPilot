@@ -387,7 +387,6 @@ fn windows_backend_from_settings_requires_command() {
     assert!(err.to_string().contains("CONTACTPILOT_WINDOWS_MCP_CMD"));
 }
 
-
 #[test]
 fn concurrent_backend_screenshots_use_isolated_directories() {
     let dir = temp_dir("mcp_shots");

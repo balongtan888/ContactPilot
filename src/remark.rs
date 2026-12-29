@@ -141,9 +141,7 @@ pub fn render_optional(template: &str, vars: &BTreeMap<String, String>, separato
         parts.push(TemplatePart::Lit(template[last..].to_string()));
     }
 
-    let had_missing = parts
-        .iter()
-        .any(|p| matches!(p, TemplatePart::Missing));
+    let had_missing = parts.iter().any(|p| matches!(p, TemplatePart::Missing));
     if had_missing {
         let mut i = 0;
         while i < parts.len() {
@@ -416,7 +414,6 @@ pub fn apply_remark(contact: &mut ContactProfile, new_remark: &str, confirmed_by
     }
 }
 
-
 #[cfg(test)]
 mod render_tests {
     use super::*;
@@ -437,7 +434,10 @@ mod render_tests {
         let mut vars = BTreeMap::new();
         vars.insert("name".to_string(), "A".to_string());
         vars.insert("company".to_string(), "B".to_string());
-        assert_eq!(render_optional("{name}.{title}.{company}", &vars, "."), "A.B");
+        assert_eq!(
+            render_optional("{name}.{title}.{company}", &vars, "."),
+            "A.B"
+        );
         let mut vars_plus = BTreeMap::new();
         vars_plus.insert("name".to_string(), "A".to_string());
         vars_plus.insert("company".to_string(), "B".to_string());
@@ -459,7 +459,10 @@ mod render_tests {
         let mut vars = BTreeMap::new();
         vars.insert("name".to_string(), "A".to_string());
         vars.insert("company".to_string(), "B-".to_string());
-        assert_eq!(render_optional("{name}-{title}-{company}", &vars, "-"), "A-B-");
+        assert_eq!(
+            render_optional("{name}-{title}-{company}", &vars, "-"),
+            "A-B-"
+        );
         assert_eq!(
             render_optional("{name} - {title} - {company}", &vars, "-"),
             "A - B-"
@@ -472,6 +475,9 @@ mod render_tests {
         vars.insert("name".to_string(), "A".to_string());
         assert_eq!(render_strict("{name}-{title}", &vars), None);
         vars.insert("title".to_string(), "CTO".to_string());
-        assert_eq!(render_strict("{name}-{title}", &vars).as_deref(), Some("A-CTO"));
+        assert_eq!(
+            render_strict("{name}-{title}", &vars).as_deref(),
+            Some("A-CTO")
+        );
     }
 }

@@ -723,7 +723,11 @@ impl Storage {
                 } else {
                     dest.parent()
                         .map(|p| {
-                            let p = if p.as_os_str().is_empty() { Path::new(".") } else { p };
+                            let p = if p.as_os_str().is_empty() {
+                                Path::new(".")
+                            } else {
+                                p
+                            };
                             fs::canonicalize(p)
                                 .ok()
                                 .and_then(|p| dest.file_name().map(|name| p.join(name)))
@@ -740,7 +744,9 @@ impl Storage {
         }
         let tmp_name = format!(
             ".{}.{}.tmp",
-            dest.file_name().and_then(|s| s.to_str()).unwrap_or("backup"),
+            dest.file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("backup"),
             uuid::Uuid::new_v4().simple()
         );
         let tmp = dest.with_file_name(tmp_name);
@@ -798,14 +804,83 @@ impl Storage {
                 )));
             }
         }
-        // Close the current handle (checkpointing WAL), remove stale WAL/SHM
-        // sidecars so they cannot be replayed over the restored file, then
-        // replace the file and re-apply connection-level PRAGMAs.
+        // Stage the validated snapshot in a sibling temp file before touching
+        // the live handle or database. A failed copy (disk full, permission,
+        // I/O error) leaves both the open connection and existing data intact.
+        let tmp_name = format!(
+            ".{}.{}.restore.tmp",
+            dest.file_name().and_then(|s| s.to_str()).unwrap_or("db"),
+            uuid::Uuid::new_v4().simple()
+        );
+        let tmp = dest.with_file_name(tmp_name);
+        let copy_result = (|| -> std::io::Result<()> {
+            let mut input = fs::File::open(src)?;
+            let mut output = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp)?;
+            std::io::copy(&mut input, &mut output)?;
+            output.sync_all()?;
+            Ok(())
+        })();
+        if let Err(e) = copy_result {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.into());
+        }
+
+        // Close the current handle (checkpointing WAL) and remove stale
+        // WAL/SHM sidecars so they cannot be replayed over the restored file,
+        // then atomically swap the complete temp file into place.
         self.conn = Connection::open_in_memory()?;
         let _ = fs::remove_file(sidecar_path(&dest, "-wal"));
         let _ = fs::remove_file(sidecar_path(&dest, "-shm"));
         let _ = fs::remove_file(sidecar_path(&dest, "-journal"));
-        fs::copy(src, &dest)?;
+
+        let replaced: std::io::Result<()> = match fs::rename(&tmp, &dest) {
+            Ok(()) => Ok(()),
+            Err(first) => {
+                #[cfg(windows)]
+                {
+                    if dest.exists() {
+                        let old = dest.with_file_name(format!(
+                            ".{}.{}.restore.old",
+                            dest.file_name().and_then(|s| s.to_str()).unwrap_or("db"),
+                            uuid::Uuid::new_v4().simple()
+                        ));
+                        if fs::rename(&dest, &old).is_ok() {
+                            match fs::rename(&tmp, &dest) {
+                                Ok(()) => {
+                                    let _ = fs::remove_file(&old);
+                                    Ok(())
+                                }
+                                Err(second) => {
+                                    let _ = fs::rename(&old, &dest);
+                                    Err(second)
+                                }
+                            }
+                        } else {
+                            Err(first)
+                        }
+                    } else {
+                        Err(first)
+                    }
+                }
+                #[cfg(not(windows))]
+                {
+                    Err(first)
+                }
+            }
+        };
+        if let Err(e) = replaced {
+            let _ = fs::remove_file(&tmp);
+            // The live file was never overwritten; reopen it so this Storage
+            // remains usable after the failed restore instead of staying on
+            // the empty in-memory placeholder.
+            let conn = Connection::open(&dest)?;
+            apply_pragmas(&conn)?;
+            self.conn = conn;
+            return Err(e.into());
+        }
         let conn = Connection::open(&dest)?;
         apply_pragmas(&conn)?;
         self.conn = conn;
@@ -923,7 +998,6 @@ fn row_to_audit(row: (i64, String, String, String, String, String, String)) -> R
         detail: serde_json::from_str(&detail)?,
     })
 }
-
 
 /// True when two paths resolve to the same existing file (same path, symlink,
 /// or hard link). Used to stop restore from truncating the live database.
