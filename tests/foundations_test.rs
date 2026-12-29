@@ -111,6 +111,19 @@ fn extract_labeled_fields_from_detail_text() {
 }
 
 #[test]
+fn compound_labels_prefer_trailing_field_noun() {
+    let fields = extract_from_text("姓名：张伟\n公司邮箱：zhangwei@corp.example\n公司名称：重庆某某科技有限公司");
+    assert_eq!(fields["email"].value, "zhangwei@corp.example");
+    assert_eq!(fields["company"].value, "重庆某某科技有限公司");
+    assert_eq!(fields["email"].rule, "label:email");
+    assert_eq!(fields["company"].rule, "label:company");
+
+    // A leading field alias followed by a suffix must still map to the noun.
+    let fields = extract_from_text("手机号码：13800001234");
+    assert_eq!(fields["phone"].value, "13800001234");
+}
+
+#[test]
 fn extract_segmented_line_and_phone_email_regex() {
     let fields = extract_from_text("张伟 | 重庆某某机器人科技有限公司 | 采购经理\n联系电话 139 1234 5678，邮箱 alice@example.org");
     assert_eq!(fields["name"].value, "张伟");

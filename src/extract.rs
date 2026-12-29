@@ -131,17 +131,33 @@ pub fn is_likely_person_name(raw: &str) -> bool {
 }
 
 fn label_map(label: &str) -> Option<&'static str> {
-    let lower = label.trim().trim_end_matches("：").trim_end_matches(':');
+    let lower = label
+        .trim()
+        .trim_end_matches(['：', ':'])
+        .trim();
     if lower.eq_ignore_ascii_case("e-mail")
         || lower.eq_ignore_ascii_case("email")
         || lower == "电子邮箱"
     {
         return Some("email");
     }
+    if let Some((_, value)) = LABEL_ALIASES.iter().find(|(k, _)| lower == *k) {
+        return Some(*value);
+    }
+    // Prefer the trailing noun (e.g. "公司邮箱" -> email) over the leading
+    // qualifier ("公司"), then fall back to prefix matches such as "手机号码".
+    if let Some((_, value)) = LABEL_ALIASES
+        .iter()
+        .filter(|(k, _)| lower.ends_with(k))
+        .max_by_key(|(k, _)| k.chars().count())
+    {
+        return Some(*value);
+    }
     LABEL_ALIASES
         .iter()
-        .find(|(k, _)| lower == *k || lower.starts_with(k) || lower.ends_with(k))
-        .map(|(_, v)| *v)
+        .filter(|(k, _)| lower.starts_with(k))
+        .max_by_key(|(k, _)| k.chars().count())
+        .map(|(_, value)| *value)
 }
 
 fn put(
