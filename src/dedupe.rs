@@ -89,7 +89,8 @@ fn norm_text(s: &str) -> String {
 pub fn normalize_phone(s: &str) -> String {
     let mut digits: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
     if digits.len() == 13 && digits.starts_with("86") {
-        digits = digits[2..].to_string();
+        // Drop the country code in place instead of allocating a new String.
+        digits.drain(..2);
     }
     if digits.len() < 7 {
         String::new()
@@ -114,23 +115,30 @@ fn bigram_set(s: &str) -> BTreeSet<(char, char)> {
     set
 }
 
-fn companies_similar(a: &str, b: &str) -> bool {
-    let (a, b) = (normalize_company(a), normalize_company(b));
+fn companies_similar_precomputed(
+    a: &str,
+    b: &str,
+    a_chars: usize,
+    b_chars: usize,
+    sa: Option<&BTreeSet<(char, char)>>,
+    sb: Option<&BTreeSet<(char, char)>>,
+) -> bool {
     if a.is_empty() || b.is_empty() {
         return false;
     }
     if a == b {
         return true;
     }
-    if (a.chars().count() >= 2 && b.contains(&a)) || (b.chars().count() >= 2 && a.contains(&b)) {
+    if (a_chars >= 2 && b.contains(a)) || (b_chars >= 2 && a.contains(b)) {
         return true;
     }
-    let sa = bigram_set(&a);
-    let sb = bigram_set(&b);
+    let (Some(sa), Some(sb)) = (sa, sb) else {
+        return false;
+    };
     if sa.is_empty() || sb.is_empty() {
         return false;
     }
-    let inter = sa.intersection(&sb).count() as f32;
+    let inter = sa.intersection(sb).count() as f32;
     let min_len = sa.len().min(sb.len()) as f32;
     inter / min_len >= 0.6
 }
@@ -190,6 +198,26 @@ pub fn find_duplicates(
     let mut by_phone: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     let mut by_email: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     let mut by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    // Normalize each company once (and build its bigram set once). The old
+    // same-name comparison normalized both companies and rebuilt two BTreeSets
+    // for every pair, which was O(k^2) work for a group of k namesakes.
+    let mut company_norm: Vec<String> = Vec::with_capacity(n);
+    let mut company_chars: Vec<usize> = Vec::with_capacity(n);
+    let mut company_bigrams: Vec<Option<BTreeSet<(char, char)>>> = Vec::with_capacity(n);
+
+    for p in contacts {
+        let norm = p
+            .field_value("company")
+            .map(normalize_company)
+            .unwrap_or_default();
+        company_chars.push(norm.chars().count());
+        company_bigrams.push(if norm.is_empty() {
+            None
+        } else {
+            Some(bigram_set(&norm))
+        });
+        company_norm.push(norm);
+    }
 
     for (i, p) in contacts.iter().enumerate() {
         if let Some(phone) = p.field_value("phone") {
@@ -229,13 +257,20 @@ pub fn find_duplicates(
             for b in (a + 1)..members.len() {
                 let (i, j) = (members[a], members[b]);
                 uf.union(i, j);
-                let ca = contacts[i].field_value("company").unwrap_or("");
-                let cb = contacts[j].field_value("company").unwrap_or("");
-                if ca.trim().is_empty() || cb.trim().is_empty() {
+                let ca = company_norm[i].as_str();
+                let cb = company_norm[j].as_str();
+                if ca.is_empty() || cb.is_empty() {
                     edges.push((i, j, "same_name", 0.6));
-                } else if normalize_company(ca) == normalize_company(cb) {
+                } else if ca == cb {
                     edges.push((i, j, "same_name_and_company", 0.9));
-                } else if companies_similar(ca, cb) {
+                } else if companies_similar_precomputed(
+                    ca,
+                    cb,
+                    company_chars[i],
+                    company_chars[j],
+                    company_bigrams[i].as_ref(),
+                    company_bigrams[j].as_ref(),
+                ) {
                     edges.push((i, j, "same_name_similar_company", 0.75));
                 } else {
                     edges.push((i, j, "same_name", 0.6));
@@ -394,5 +429,23 @@ mod tests {
         assert_eq!(normalize_phone("+86 138-0000-0000"), "13800000000");
         assert_eq!(normalize_phone("13800000000"), "13800000000");
         assert_eq!(normalize_phone("123"), "");
+    }
+
+    #[test]
+    fn many_namesakes_with_distinct_companies_form_one_group() {
+        let contacts: Vec<ContactProfile> = (0..80)
+            .map(|i| {
+                let company = format!("不同公司{i}号");
+                contact(
+                    &format!("ct_{i:03}"),
+                    "同名用户",
+                    &company,
+                    &format!("1380000{i:04}"),
+                )
+            })
+            .collect();
+        let r = find_duplicates(&contacts, false);
+        assert_eq!(r.total_groups, 1);
+        assert_eq!(r.groups[0].contacts.len(), 80);
     }
 }
