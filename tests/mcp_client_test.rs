@@ -386,3 +386,32 @@ fn windows_backend_from_settings_requires_command() {
     assert!(matches!(err, McpError::Protocol(_)), "{err}");
     assert!(err.to_string().contains("CONTACTPILOT_WINDOWS_MCP_CMD"));
 }
+
+
+#[test]
+fn concurrent_backend_screenshots_use_isolated_directories() {
+    let dir = temp_dir("mcp_shots");
+    let state_a = dir.join("state_a.json");
+    let state_b = dir.join("state_b.json");
+    let initial = serde_json::to_string_pretty(&json!({"windows": [], "actions": []})).unwrap();
+    std::fs::write(&state_a, &initial).unwrap();
+    std::fs::write(&state_b, &initial).unwrap();
+
+    let mut backend_a =
+        WindowsMcpBackend::connect(MOCK_BIN, &mock_args(&state_a), Duration::from_secs(30))
+            .unwrap();
+    let mut backend_b =
+        WindowsMcpBackend::connect(MOCK_BIN, &mock_args(&state_b), Duration::from_secs(30))
+            .unwrap();
+    let shot_a = backend_a.screenshot().unwrap();
+    let shot_b = backend_b.screenshot().unwrap();
+    assert_ne!(shot_a, shot_b);
+    for shot in [&shot_a, &shot_b] {
+        let bytes = std::fs::read(shot).unwrap();
+        assert!(
+            bytes.starts_with(&[0x89, b'P', b'N', b'G']),
+            "screenshot must be a real PNG file: {}",
+            shot.display()
+        );
+    }
+}

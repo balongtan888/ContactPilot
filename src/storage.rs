@@ -486,6 +486,19 @@ impl Storage {
         Ok(out)
     }
 
+    /// All stored task plans, without the display-oriented row cap.
+    fn list_all_tasks(&self) -> Result<Vec<TaskPlan>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT payload FROM tasks ORDER BY created_at DESC")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(serde_json::from_str::<TaskPlan>(&row?)?);
+        }
+        Ok(out)
+    }
+
     pub fn list_tasks_by_status(&self, status: TaskStatus) -> Result<Vec<TaskPlan>> {
         let status_str = serde_json::to_string(&status)?
             .trim_matches('"')
@@ -685,6 +698,30 @@ impl Storage {
         Ok(out)
     }
 
+    /// All audit entries, without the list-view row cap. Used by full JSON
+    /// exports so older history is not silently dropped.
+    fn list_all_audit(&self) -> Result<Vec<AuditEntry>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, ts, actor, action, entity, entity_id, detail FROM audit_log ORDER BY id DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row_to_audit(row?)?);
+        }
+        Ok(out)
+    }
+
     // ---------------------------------------------------------------------- meta
 
     pub fn get_meta(&self, key: &str) -> Result<Option<Value>> {
@@ -797,6 +834,11 @@ impl Storage {
                 src.display()
             )));
         }
+        if same_file(src, &dest) {
+            return Err(StorageError::Other(
+                "restore source must not be the live database file".into(),
+            ));
+        }
         {
             let probe = Connection::open(src)?;
             let check: String = probe.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
@@ -829,8 +871,8 @@ impl Storage {
             "exported_at": utcnow().to_rfc3339(),
             "contacts": self.list_contacts(None)?,
             "remark_history": self.list_remark_history(None)?,
-            "tasks": self.list_tasks(10_000)?,
-            "audit": self.list_audit(10_000, None)?,
+            "tasks": self.list_all_tasks()?,
+            "audit": self.list_all_audit()?,
             "capabilities": self.list_capabilities(None)?,
         }))
     }
@@ -863,4 +905,46 @@ fn row_to_audit(row: (i64, String, String, String, String, String, String)) -> R
         entity_id,
         detail: serde_json::from_str(&detail)?,
     })
+}
+
+
+/// True when two paths resolve to the same existing file (same path, symlink,
+/// or hard link). Used to stop restore from truncating the live database.
+fn same_file(a: &Path, b: &Path) -> bool {
+    if let (Ok(ca), Ok(cb)) = (fs::canonicalize(a), fs::canonicalize(b)) {
+        if ca == cb {
+            return true;
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(ma), Ok(mb)) = (fs::metadata(a), fs::metadata(b)) {
+            return ma.dev() == mb.dev() && ma.ino() == mb.ino();
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+
+    #[test]
+    fn export_json_keeps_more_than_ten_thousand_audit_rows() {
+        let storage = Storage::open("sqlite::memory:").unwrap();
+        storage
+            .conn
+            .execute_batch(
+                "WITH RECURSIVE cnt(x) AS (
+                    VALUES(1)
+                    UNION ALL SELECT x + 1 FROM cnt WHERE x < 10001
+                 )
+                 INSERT INTO audit_log (ts, actor, action, entity, entity_id, detail)
+                 SELECT '2026-01-01T00:00:00Z', 'test', 'bulk', 'contact', 'id', '{}' FROM cnt;",
+            )
+            .unwrap();
+        let exported = storage.export_json().unwrap();
+        assert_eq!(exported["audit"].as_array().unwrap().len(), 10001);
+    }
 }

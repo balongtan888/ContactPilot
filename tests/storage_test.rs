@@ -313,3 +313,25 @@ fn backup_restore_and_export_import() {
         Some("重庆某某机器人科技有限公司")
     );
 }
+
+
+#[test]
+fn restore_rejects_live_database_and_hardlink_without_losing_data() {
+    let dir = temp_dir("restore_live_guard");
+    let db_path = dir.join("cp.db");
+    let db_url = format!("sqlite://{}", db_path.display());
+    let mut storage = Storage::open(&db_url).unwrap();
+    let mut p = sample_profile("wx_live");
+    storage.upsert_contact(&mut p).unwrap();
+
+    let err = storage.restore(&db_path).unwrap_err();
+    assert!(err.to_string().contains("live database"), "{err}");
+    assert_eq!(storage.count_contacts().unwrap(), 1);
+
+    let hardlink = dir.join("hardlink.db");
+    fs::hard_link(&db_path, &hardlink).unwrap();
+    let err = storage.restore(&hardlink).unwrap_err();
+    assert!(err.to_string().contains("live database"), "{err}");
+    assert_eq!(storage.count_contacts().unwrap(), 1);
+    assert!(storage.get_contact(&p.id).unwrap().is_some());
+}

@@ -47,8 +47,15 @@ pub struct WindowsMcpBackend {
 impl WindowsMcpBackend {
     pub fn connect(command: &str, args: &[String], timeout: Duration) -> McpResult<Self> {
         let client = McpStdioClient::connect(command, args, timeout)?;
-        let screenshot_dir = std::env::temp_dir().join("contactpilot_screenshots");
-        let _ = std::fs::create_dir_all(&screenshot_dir);
+        // Each backend gets a private directory. A shared predictable folder
+        // plus a per-instance sequence reset to 1 lets concurrent backends
+        // overwrite each other's shot_00001.png and read half-written files.
+        let screenshot_dir = std::env::temp_dir()
+            .join("contactpilot_screenshots")
+            .join(uuid::Uuid::new_v4().simple().to_string());
+        std::fs::create_dir_all(&screenshot_dir).map_err(|e| {
+            McpError::Protocol(format!("failed to create screenshot directory: {e}"))
+        })?;
         Ok(Self {
             client,
             screenshot_dir,
