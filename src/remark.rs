@@ -2,6 +2,7 @@
 //! `姓名-公司名称-职位`, with personal-relation, fallback and conflict rules.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::OnceLock;
 
 use regex::Regex;
 
@@ -65,27 +66,42 @@ fn is_personal(contact: &ContactProfile) -> bool {
 
 const MISSING: &str = "\u{0}";
 
-/// Render a template, omitting placeholders without values and collapsing the
-/// separators they would leave behind.
+fn placeholder_re() -> &'static Regex {
+    static PLACEHOLDER: OnceLock<Regex> = OnceLock::new();
+    PLACEHOLDER.get_or_init(|| Regex::new(r"\{([a-z_]+)\}").expect("valid placeholder regex"))
+}
+
+/// Render a template in a single pass, omitting placeholders without values
+/// and collapsing the separators they would leave behind.
 pub fn render_optional(template: &str, vars: &BTreeMap<String, String>, separator: &str) -> String {
-    let placeholder = Regex::new(r"\{([a-z_]+)\}").expect("valid placeholder regex");
-    let mut replaced = template.to_string();
-    for caps in placeholder.captures_iter(template) {
-        let key = &caps[1];
-        let value = vars.get(key).map(|s| s.as_str()).unwrap_or(MISSING);
-        replaced = replaced.replace(&caps[0], value);
+    let mut rendered = String::with_capacity(template.len() + 32);
+    let mut last = 0;
+    for caps in placeholder_re().captures_iter(template) {
+        let Some(m) = caps.get(0) else { continue };
+        rendered.push_str(&template[last..m.start()]);
+        match vars.get(&caps[1]) {
+            Some(value) => rendered.push_str(value),
+            None => rendered.push_str(MISSING),
+        }
+        last = m.end();
     }
-    let sep = regex::escape(separator);
-    let mut s = replaced;
+    rendered.push_str(&template[last..]);
+
+    // The separator is a literal string, not a regex: do not escape it.
+    let sep_missing = format!("{separator}{MISSING}");
+    let missing_sep = format!("{MISSING}{separator}");
+    let sep_sep = format!("{separator}{separator}");
+    let mut s = rendered;
     loop {
-        let before = s.clone();
-        s = s.replace(&format!("{sep}{MISSING}"), "");
-        s = s.replace(&format!("{MISSING}{sep}"), "");
-        s = s.replace(MISSING, "");
-        s = s.replace(&format!("{sep}{sep}"), separator);
-        if s == before {
+        let next = s
+            .replace(&sep_missing, "")
+            .replace(&missing_sep, "")
+            .replace(MISSING, "")
+            .replace(&sep_sep, separator);
+        if next == s {
             break;
         }
+        s = next;
     }
     s.trim_matches(|c| separator.contains(c) || c == ' ')
         .trim()
@@ -94,15 +110,18 @@ pub fn render_optional(template: &str, vars: &BTreeMap<String, String>, separato
 
 /// Render a fallback template only when every placeholder has a value.
 pub fn render_strict(template: &str, vars: &BTreeMap<String, String>) -> Option<String> {
-    let placeholder = Regex::new(r"\{([a-z_]+)\}").expect("valid placeholder regex");
-    let mut out = template.to_string();
+    let mut out = String::with_capacity(template.len() + 32);
+    let mut last = 0;
     let mut used_any = false;
-    for caps in placeholder.captures_iter(template) {
-        let key = &caps[1];
-        let value = vars.get(key)?;
-        out = out.replace(&caps[0], value);
+    for caps in placeholder_re().captures_iter(template) {
+        let Some(m) = caps.get(0) else { continue };
+        out.push_str(&template[last..m.start()]);
+        let value = vars.get(&caps[1])?;
+        out.push_str(value);
+        last = m.end();
         used_any = true;
     }
+    out.push_str(&template[last..]);
     if used_any && !out.contains(MISSING) {
         Some(out.trim().to_string())
     } else {
@@ -294,5 +313,46 @@ pub fn apply_remark(contact: &mut ContactProfile, new_remark: &str, confirmed_by
         1.0,
     ) {
         contact.remark = field;
+    }
+}
+
+
+#[cfg(test)]
+mod render_tests {
+    use super::*;
+
+    #[test]
+    fn render_optional_does_not_expand_placeholders_from_values() {
+        let mut vars = BTreeMap::new();
+        vars.insert("name".to_string(), "张三".to_string());
+        vars.insert("company".to_string(), "{title}".to_string());
+        assert_eq!(
+            render_optional("{name}-{company}-{title}", &vars, "-"),
+            "张三-{title}"
+        );
+    }
+
+    #[test]
+    fn render_optional_treats_separator_as_literal_text() {
+        let mut vars = BTreeMap::new();
+        vars.insert("name".to_string(), "A".to_string());
+        vars.insert("company".to_string(), "B".to_string());
+        assert_eq!(render_optional("{name}.{title}.{company}", &vars, "."), "A.B");
+        let mut vars_plus = BTreeMap::new();
+        vars_plus.insert("name".to_string(), "A".to_string());
+        vars_plus.insert("company".to_string(), "B".to_string());
+        assert_eq!(
+            render_optional("{name}+{title}+{company}", &vars_plus, "+"),
+            "A+B"
+        );
+    }
+
+    #[test]
+    fn render_strict_requires_every_placeholder() {
+        let mut vars = BTreeMap::new();
+        vars.insert("name".to_string(), "A".to_string());
+        assert_eq!(render_strict("{name}-{title}", &vars), None);
+        vars.insert("title".to_string(), "CTO".to_string());
+        assert_eq!(render_strict("{name}-{title}", &vars).as_deref(), Some("A-CTO"));
     }
 }
