@@ -67,6 +67,47 @@ fn upsert_contact_roundtrip_and_unique_platform_key() {
 }
 
 #[test]
+fn import_json_validates_and_replaces_atomically() {
+    let storage = mem_storage();
+    let mut original = sample_profile("wx_original");
+    storage.upsert_contact(&mut original).unwrap();
+
+    let mut incoming = sample_profile("wx_incoming");
+    let incoming_value = serde_json::to_value(&incoming).unwrap();
+    let err = storage
+        .import_json(
+            &json!({"contacts": [incoming_value.clone(), {"id": "broken"}]}),
+            true,
+        )
+        .unwrap_err();
+    assert!(matches!(err, contactpilot::storage::StorageError::Json(_)));
+    assert_eq!(storage.count_contacts().unwrap(), 1);
+    assert!(storage.get_contact_by_key("wechat_sim", "wx_original")
+        .unwrap()
+        .is_some());
+    assert!(storage.get_contact_by_key("wechat_sim", "wx_incoming")
+        .unwrap()
+        .is_none());
+
+    let err = storage.import_json(&json!({}), true).unwrap_err();
+    assert!(err.to_string().contains("contacts array"), "{err}");
+    assert_eq!(storage.count_contacts().unwrap(), 1);
+
+    let imported = storage
+        .import_json(&json!({"contacts": [incoming_value]}), true)
+        .unwrap();
+    assert_eq!(imported, 1);
+    assert!(storage.get_contact_by_key("wechat_sim", "wx_original")
+        .unwrap()
+        .is_none());
+    incoming = storage
+        .get_contact_by_key("wechat_sim", "wx_incoming")
+        .unwrap()
+        .unwrap();
+    assert_eq!(incoming.field_value("name"), Some("wx_incoming"));
+}
+
+#[test]
 fn tags_and_remark_history_roundtrip() {
     let storage = mem_storage();
     let mut p = sample_profile("wx_lina");

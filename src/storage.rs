@@ -189,57 +189,7 @@ impl Storage {
 
     pub fn upsert_contact(&self, profile: &mut ContactProfile) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
-        let mut existing: Option<(String, String)> = tx
-            .query_row(
-                "SELECT id, created_at FROM contacts WHERE id = ?1",
-                params![profile.id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        if existing.is_none() {
-            existing = tx
-                .query_row(
-                    "SELECT id, created_at FROM contacts WHERE platform = ?1 AND platform_key = ?2",
-                    params![profile.platform, profile.platform_key],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .optional()?;
-        }
-        if let Some((id, created_at)) = existing {
-            profile.id = id;
-            profile.created_at = parse_ts(&created_at);
-        }
-        profile.updated_at = utcnow();
-        let payload = serde_json::to_string(profile)?;
-        tx.execute(
-            "INSERT INTO contacts (id, platform, platform_key, origin, payload, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT(id) DO UPDATE SET
-               platform = excluded.platform,
-               platform_key = excluded.platform_key,
-               origin = excluded.origin,
-               payload = excluded.payload,
-               updated_at = excluded.updated_at",
-            params![
-                profile.id,
-                profile.platform,
-                profile.platform_key,
-                profile.origin,
-                payload,
-                profile.created_at.to_rfc3339(),
-                profile.updated_at.to_rfc3339(),
-            ],
-        )?;
-        tx.execute(
-            "DELETE FROM contact_tags WHERE contact_id = ?1",
-            params![profile.id],
-        )?;
-        for tag in &profile.tags {
-            tx.execute(
-                "INSERT OR IGNORE INTO contact_tags (contact_id, tag) VALUES (?1, ?2)",
-                params![profile.id, tag],
-            )?;
-        }
+        upsert_contact_in(&tx, profile)?;
         tx.commit()?;
         Ok(())
     }
@@ -878,20 +828,87 @@ impl Storage {
     }
 
     pub fn import_json(&self, data: &Value, replace: bool) -> Result<usize> {
+        // Validate every contact before touching the database and perform the
+        // replace/inserts in one transaction: a malformed payload must never
+        // wipe existing contacts or leave a partially imported address book.
+        let raw_contacts = data
+            .get("contacts")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                StorageError::Other("import JSON must contain a contacts array".into())
+            })?;
+        let mut profiles = Vec::with_capacity(raw_contacts.len());
+        for raw in raw_contacts {
+            profiles.push(serde_json::from_value::<ContactProfile>(raw.clone())?);
+        }
+        let tx = self.conn.unchecked_transaction()?;
         if replace {
-            self.conn
-                .execute_batch("DELETE FROM contact_tags; DELETE FROM contacts;")?;
+            tx.execute_batch("DELETE FROM contact_tags; DELETE FROM contacts;")?;
         }
-        let mut count = 0usize;
-        if let Some(contacts) = data.get("contacts").and_then(|v| v.as_array()) {
-            for raw in contacts {
-                let mut profile: ContactProfile = serde_json::from_value(raw.clone())?;
-                self.upsert_contact(&mut profile)?;
-                count += 1;
-            }
+        let count = profiles.len();
+        for mut profile in profiles {
+            upsert_contact_in(&tx, &mut profile)?;
         }
+        tx.commit()?;
         Ok(count)
     }
+}
+
+/// Upsert a contact on an existing connection/transaction without managing
+/// its own transaction, so both single writes and bulk imports stay atomic.
+fn upsert_contact_in(conn: &Connection, profile: &mut ContactProfile) -> Result<()> {
+    let mut existing: Option<(String, String)> = conn
+        .query_row(
+            "SELECT id, created_at FROM contacts WHERE id = ?1",
+            params![profile.id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    if existing.is_none() {
+        existing = conn
+            .query_row(
+                "SELECT id, created_at FROM contacts WHERE platform = ?1 AND platform_key = ?2",
+                params![profile.platform, profile.platform_key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+    }
+    if let Some((id, created_at)) = existing {
+        profile.id = id;
+        profile.created_at = parse_ts(&created_at);
+    }
+    profile.updated_at = utcnow();
+    let payload = serde_json::to_string(profile)?;
+    conn.execute(
+        "INSERT INTO contacts (id, platform, platform_key, origin, payload, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(id) DO UPDATE SET
+           platform = excluded.platform,
+           platform_key = excluded.platform_key,
+           origin = excluded.origin,
+           payload = excluded.payload,
+           updated_at = excluded.updated_at",
+        params![
+            profile.id,
+            profile.platform,
+            profile.platform_key,
+            profile.origin,
+            payload,
+            profile.created_at.to_rfc3339(),
+            profile.updated_at.to_rfc3339(),
+        ],
+    )?;
+    conn.execute(
+        "DELETE FROM contact_tags WHERE contact_id = ?1",
+        params![profile.id],
+    )?;
+    for tag in &profile.tags {
+        conn.execute(
+            "INSERT OR IGNORE INTO contact_tags (contact_id, tag) VALUES (?1, ?2)",
+            params![profile.id, tag],
+        )?;
+    }
+    Ok(())
 }
 
 fn row_to_audit(row: (i64, String, String, String, String, String, String)) -> Result<AuditEntry> {

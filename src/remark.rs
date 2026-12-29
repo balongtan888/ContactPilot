@@ -71,41 +71,141 @@ fn placeholder_re() -> &'static Regex {
     PLACEHOLDER.get_or_init(|| Regex::new(r"\{([a-z_]+)\}").expect("valid placeholder regex"))
 }
 
+enum TemplatePart {
+    Lit(String),
+    Val(String),
+    Missing,
+}
+
+fn strip_trailing_separator(s: &mut String, separator: &str) -> bool {
+    if separator.is_empty() {
+        return false;
+    }
+    let end = s.trim_end_matches(char::is_whitespace).len();
+    if !s[..end].ends_with(separator) {
+        return false;
+    }
+    s.truncate(end - separator.len());
+    while s.ends_with(char::is_whitespace) {
+        s.pop();
+    }
+    true
+}
+
+fn strip_leading_separator(s: &mut String, separator: &str) -> bool {
+    if separator.is_empty() {
+        return false;
+    }
+    let trimmed = s.trim_start_matches(char::is_whitespace);
+    if !trimmed.starts_with(separator) {
+        return false;
+    }
+    *s = trimmed[separator.len()..]
+        .trim_start_matches(char::is_whitespace)
+        .to_string();
+    true
+}
+
+fn collapse_literal_separators(s: &mut String, separator: &str) {
+    if separator.is_empty() {
+        return;
+    }
+    let doubled = format!("{separator}{separator}");
+    while s.contains(&doubled) {
+        *s = s.replace(&doubled, separator);
+    }
+}
+
 /// Render a template in a single pass, omitting placeholders without values
 /// and collapsing the separators they would leave behind.
+///
+/// Missing values are removed as template tokens before the final string is
+/// assembled, so separator cleanup never rewrites punctuation or doubled
+/// characters that belong to an actual value (for example a company name
+/// ending in `.` when the rule separator is `.`).
 pub fn render_optional(template: &str, vars: &BTreeMap<String, String>, separator: &str) -> String {
-    let mut rendered = String::with_capacity(template.len() + 32);
+    let mut parts: Vec<TemplatePart> = Vec::new();
     let mut last = 0;
     for caps in placeholder_re().captures_iter(template) {
         let Some(m) = caps.get(0) else { continue };
-        rendered.push_str(&template[last..m.start()]);
+        if m.start() > last {
+            parts.push(TemplatePart::Lit(template[last..m.start()].to_string()));
+        }
         match vars.get(&caps[1]) {
-            Some(value) => rendered.push_str(value),
-            None => rendered.push_str(MISSING),
+            Some(value) => parts.push(TemplatePart::Val(value.clone())),
+            None => parts.push(TemplatePart::Missing),
         }
         last = m.end();
     }
-    rendered.push_str(&template[last..]);
-
-    // The separator is a literal string, not a regex: do not escape it.
-    let sep_missing = format!("{separator}{MISSING}");
-    let missing_sep = format!("{MISSING}{separator}");
-    let sep_sep = format!("{separator}{separator}");
-    let mut s = rendered;
-    loop {
-        let next = s
-            .replace(&sep_missing, "")
-            .replace(&missing_sep, "")
-            .replace(MISSING, "")
-            .replace(&sep_sep, separator);
-        if next == s {
-            break;
-        }
-        s = next;
+    if last < template.len() {
+        parts.push(TemplatePart::Lit(template[last..].to_string()));
     }
-    s.trim_matches(|c| separator.contains(c) || c == ' ')
-        .trim()
-        .to_string()
+
+    let had_missing = parts
+        .iter()
+        .any(|p| matches!(p, TemplatePart::Missing));
+    if had_missing {
+        let mut i = 0;
+        while i < parts.len() {
+            if matches!(parts[i], TemplatePart::Missing) {
+                let mut removed_separator = false;
+                if i > 0 {
+                    if let TemplatePart::Lit(lit) = &mut parts[i - 1] {
+                        removed_separator = strip_trailing_separator(lit, separator);
+                    }
+                }
+                if !removed_separator && i + 1 < parts.len() {
+                    if let TemplatePart::Lit(lit) = &mut parts[i + 1] {
+                        strip_leading_separator(lit, separator);
+                    }
+                }
+                parts.remove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    let mut segments: Vec<TemplatePart> = Vec::new();
+    for part in parts {
+        match part {
+            TemplatePart::Lit(text) => {
+                if let Some(TemplatePart::Lit(prev)) = segments.last_mut() {
+                    prev.push_str(&text);
+                } else {
+                    segments.push(TemplatePart::Lit(text));
+                }
+            }
+            TemplatePart::Val(value) => segments.push(TemplatePart::Val(value)),
+            TemplatePart::Missing => {}
+        }
+    }
+    for part in &mut segments {
+        if let TemplatePart::Lit(lit) = part {
+            collapse_literal_separators(lit, separator);
+        }
+    }
+    if had_missing {
+        if let Some(TemplatePart::Lit(lit)) = segments.first_mut() {
+            *lit = lit
+                .trim_matches(|c: char| separator.contains(c) || c.is_whitespace())
+                .to_string();
+        }
+        if let Some(TemplatePart::Lit(lit)) = segments.last_mut() {
+            *lit = lit
+                .trim_matches(|c: char| separator.contains(c) || c.is_whitespace())
+                .to_string();
+        }
+    }
+    let mut rendered = String::with_capacity(template.len() + 32);
+    for part in segments {
+        match part {
+            TemplatePart::Lit(lit) => rendered.push_str(&lit),
+            TemplatePart::Val(value) => rendered.push_str(&value),
+            TemplatePart::Missing => {}
+        }
+    }
+    rendered.trim().to_string()
 }
 
 /// Render a fallback template only when every placeholder has a value.
@@ -344,6 +444,25 @@ mod render_tests {
         assert_eq!(
             render_optional("{name}+{title}+{company}", &vars_plus, "+"),
             "A+B"
+        );
+    }
+
+    #[test]
+    fn render_optional_preserves_separator_punctuation_in_values() {
+        let mut vars = BTreeMap::new();
+        vars.insert("name".to_string(), "A".to_string());
+        vars.insert("company".to_string(), "Acme..Ltd.".to_string());
+        assert_eq!(
+            render_optional("{name}.{title}.{company}", &vars, "."),
+            "A.Acme..Ltd."
+        );
+        let mut vars = BTreeMap::new();
+        vars.insert("name".to_string(), "A".to_string());
+        vars.insert("company".to_string(), "B-".to_string());
+        assert_eq!(render_optional("{name}-{title}-{company}", &vars, "-"), "A-B-");
+        assert_eq!(
+            render_optional("{name} - {title} - {company}", &vars, "-"),
+            "A - B-"
         );
     }
 
