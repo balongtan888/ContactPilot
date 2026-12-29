@@ -415,3 +415,118 @@ fn engine_uses_llm_for_planning_and_field_candidates_without_verifying_them() {
     let state = read_sim_state(&state_path);
     assert!(state.actions.iter().all(|a| a["action"] == "scan_contacts"));
 }
+
+#[test]
+fn llm_rejects_non_object_params_or_filters_and_clamps_confidence() {
+    let fake = spawn_fake_llm(vec![
+        (
+            200,
+            json!({"intent": "batch_tag", "params": ["高价值"], "filters": {}}).to_string(),
+        ),
+        (
+            200,
+            json!({"intent": "batch_tag", "params": {"tags": ["高价值"]}, "filters": "华为"})
+                .to_string(),
+        ),
+        (
+            200,
+            json!({"intent": "batch_tag", "params": {"tags": ["高价值"]}, "filters": {}, "confidence": 1e300})
+                .to_string(),
+        ),
+        (
+            200,
+            json!({"intent": "batch_tag", "params": {"tags": ["高价值"]}, "filters": {}, "confidence": -2.5})
+                .to_string(),
+        ),
+    ]);
+    let llm = client(&fake.base_url);
+
+    let err = llm.interpret_task("给客户打标签").unwrap_err();
+    assert!(
+        err.to_string().contains("'params' must be a JSON object"),
+        "{err}"
+    );
+    let err = llm.interpret_task("给客户打标签").unwrap_err();
+    assert!(
+        err.to_string().contains("'filters' must be a JSON object"),
+        "{err}"
+    );
+    assert_eq!(llm.interpret_task("给客户打标签").unwrap().confidence, 1.0);
+    assert_eq!(llm.interpret_task("给客户打标签").unwrap().confidence, 0.0);
+}
+
+#[test]
+fn llm_suggest_tags_clamps_out_of_range_confidence() {
+    let fake = spawn_fake_llm(vec![(
+        200,
+        json!({"tags": [
+            {"tag": "机器人", "confidence": 1e300},
+            {"tag": "客户", "confidence": -5.0}
+        ]})
+        .to_string(),
+    )]);
+    let llm = client(&fake.base_url);
+    let catalog = TagCatalog::standard();
+    let names: Vec<String> = catalog.tags().iter().map(|t| t.name.clone()).collect();
+    let mut adapter = SimulatedPlatform::new(demo::demo_state());
+    let mut profiles = adapter.scan_contacts(&mut UnavailableOcrEngine).unwrap();
+    let profile = profiles.remove(0);
+    let suggestions = llm.suggest_tags(&profile, &names).unwrap();
+    assert_eq!(suggestions.len(), 2);
+    assert_eq!(suggestions[0].confidence, 1.0);
+    assert_eq!(suggestions[1].confidence, 0.0);
+}
+
+#[test]
+fn planner_clamps_remark_length_and_engine_rejects_non_boolean_permission_flag() {
+    let fake = spawn_fake_llm(vec![
+        (
+            200,
+            json!({
+                "intent": "set_permission",
+                "params": {"kind": "仅聊天", "enabled": "false"},
+                "filters": {}
+            })
+            .to_string(),
+        ),
+        (
+            200,
+            json!({
+                "intent": "batch_remark",
+                "params": {"rule": {"template": "{name}", "max_length": 0}},
+                "filters": {}
+            })
+            .to_string(),
+        ),
+        (
+            200,
+            json!({
+                "intent": "batch_remark",
+                "params": {"rule": {"template": "{name}", "max_length": 100000}},
+                "filters": {}
+            })
+            .to_string(),
+        ),
+    ]);
+    let planner = TaskPlanner::new().with_llm(client(&fake.base_url));
+
+    let plan = planner.plan("让那批做买卖的人只能聊天");
+    assert_eq!(plan.intent, TaskIntent::SetPermission);
+    assert_eq!(plan.params["kind"], "仅聊天");
+    assert_eq!(plan.params["enabled"], "false");
+
+    let storage = Storage::open(":memory:").unwrap();
+    let adapter = SimulatedPlatform::new(demo::demo_state());
+    let mut engine = TaskEngine::new(&storage, Box::new(adapter), Box::new(UnavailableOcrEngine));
+    engine.sync_contacts().unwrap();
+    let err = engine.preview_plan(&plan).unwrap_err();
+    assert!(
+        err.to_string().contains("enabled 必须是布尔值"),
+        "malformed permission flag must fail preview instead of enabling it: {err}"
+    );
+
+    let plan = planner.plan("把联系人名字的写法换成姓名加公司那种");
+    assert_eq!(plan.params["rule"]["max_length"], 1);
+    let plan = planner.plan("把联系人名字的写法换成姓名加公司那种");
+    assert_eq!(plan.params["rule"]["max_length"], 256);
+}

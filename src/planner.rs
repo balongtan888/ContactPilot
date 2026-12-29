@@ -152,7 +152,7 @@ impl TaskPlanner {
                         }
                     }
                     if let Some(m) = custom.get("max_length").and_then(|v| v.as_u64()) {
-                        rule.max_length = m as usize;
+                        rule.max_length = (m as usize).clamp(1, 256);
                     }
                 }
                 plan.params =
@@ -168,12 +168,14 @@ impl TaskPlanner {
                     .into_iter()
                     .find(|k| k.label() == kind_raw)
                     .map(|k| k.label().to_string());
-                let enabled = plan
-                    .params
-                    .get("enabled")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(true);
-                plan.params = json!({ "kind": kind, "enabled": enabled });
+                let enabled_value = match plan.params.get("enabled") {
+                    None | Some(Value::Null) => json!(true),
+                    Some(Value::Bool(value)) => json!(value),
+                    // Preserve malformed values so preview rejects them instead
+                    // of silently defaulting to `true` and changing permissions.
+                    Some(other) => other.clone(),
+                };
+                plan.params = json!({ "kind": kind, "enabled": enabled_value });
             }
             TaskIntent::FindStale => {
                 let days = plan

@@ -292,7 +292,9 @@ impl<'a> TaskEngine<'a> {
                     .params
                     .get("enabled")
                     .and_then(|v| v.as_bool())
-                    .unwrap_or(true);
+                    .ok_or_else(|| {
+                        EngineError::InvalidState("权限任务的 enabled 必须是布尔值".to_string())
+                    })?;
                 self.probe_capabilities();
                 let platform = self.adapter.platform().to_string();
                 let app_version = self.adapter.app_version().to_string();

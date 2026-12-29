@@ -58,6 +58,25 @@ fn strip_code_fence(raw: &str) -> String {
     trimmed.to_string()
 }
 
+/// LLM-provided confidence must stay a finite probability; a huge finite JSON
+/// number cast to f32 would otherwise become infinity and poison ranking.
+fn normalize_confidence(value: Option<&Value>, default: f32) -> f32 {
+    match value.and_then(Value::as_f64) {
+        Some(c) if c.is_finite() => c.clamp(0.0, 1.0) as f32,
+        _ => default,
+    }
+}
+
+fn object_field(value: &Value, key: &str) -> Result<Value, LlmError> {
+    match value.get(key) {
+        None | Some(Value::Null) => Ok(json!({})),
+        Some(Value::Object(obj)) => Ok(Value::Object(obj.clone())),
+        Some(other) => Err(LlmError::InvalidJson(format!(
+            "field '{key}' must be a JSON object, got {other}"
+        ))),
+    }
+}
+
 impl LlmClient {
     pub fn new(
         base_url: &str,
@@ -146,6 +165,11 @@ find_stale -> {\"days\":90}; find_no_remark / find_by_company -> filters 可含 
             .unwrap_or("unknown");
         let intent: TaskIntent = serde_json::from_value(json!(intent_raw))
             .map_err(|_| LlmError::UnknownIntent(intent_raw.to_string()))?;
+        // Params and filters drive contact selection. A scalar or array here
+        // would silently lose every filter in select_contacts and widen the
+        // batch to all contacts, so reject malformed shapes explicitly.
+        let params = object_field(&value, "params")?;
+        let filters = object_field(&value, "filters")?;
         Ok(LlmPlanDraft {
             intent,
             title: value
@@ -153,17 +177,14 @@ find_stale -> {\"days\":90}; find_no_remark / find_by_company -> filters 可含 
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string(),
-            params: value.get("params").cloned().unwrap_or_else(|| json!({})),
-            filters: value.get("filters").cloned().unwrap_or_else(|| json!({})),
+            params,
+            filters,
             summary: value
                 .get("summary")
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string(),
-            confidence: value
-                .get("confidence")
-                .and_then(|v| v.as_f64())
-                .unwrap_or(0.5) as f32,
+            confidence: normalize_confidence(value.get("confidence"), 0.5),
         })
     }
 
@@ -199,7 +220,7 @@ find_stale -> {\"days\":90}; find_no_remark / find_by_company -> filters 可含 
                 out.push(TagSuggestion {
                     tag: name.to_string(),
                     category: String::new(),
-                    confidence: t.get("confidence").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32,
+                    confidence: normalize_confidence(t.get("confidence"), 0.5),
                     reason: t
                         .get("reason")
                         .and_then(|v| v.as_str())
