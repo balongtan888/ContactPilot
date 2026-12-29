@@ -2,6 +2,11 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.13.0] - 2026-12-29
+
+### Fixed
+- LLM 客户端校验超时配置：非有限值（NaN/Infinity）返回明确配置错误，超大有限值限制在 24 小时内，避免 `Duration::from_secs_f64` 在配置异常时 panic；新增回归测试。
+
 ## [0.12.0] - 2026-12-29
 
 ### Fixed

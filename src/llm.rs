@@ -19,6 +19,8 @@ use crate::models::{ContactProfile, TagSuggestion, TaskIntent};
 pub enum LlmError {
     #[error("llm is not configured (set CONTACTPILOT_LLM_BASE_URL and CONTACTPILOT_LLM_MODEL)")]
     NotConfigured,
+    #[error("invalid llm configuration: {0}")]
+    InvalidConfig(String),
     #[error("http error: {0}")]
     Http(#[from] reqwest::Error),
     #[error("llm api error: {0}")]
@@ -63,8 +65,17 @@ impl LlmClient {
         model: &str,
         timeout_secs: f64,
     ) -> Result<Self, LlmError> {
+        if !timeout_secs.is_finite() {
+            return Err(LlmError::InvalidConfig(format!(
+                "llm timeout must be a finite number, got {timeout_secs}"
+            )));
+        }
+        // Keep unusually large finite values from panicking inside
+        // Duration::from_secs_f64 while still honoring values below one second
+        // as the previous one-second floor did.
+        let timeout_secs = timeout_secs.clamp(1.0, 86_400.0);
         let http = Client::builder()
-            .timeout(Duration::from_secs_f64(timeout_secs.max(1.0)))
+            .timeout(Duration::from_secs_f64(timeout_secs))
             .build()?;
         Ok(Self {
             base_url: base_url.trim().trim_end_matches('/').to_string(),
@@ -233,5 +244,24 @@ find_stale -> {\"days\":90}; find_no_remark / find_by_company -> filters 可含 
             }
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_finite_timeout_is_rejected_without_panicking() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let result = LlmClient::new("http://127.0.0.1:1", "", "test-model", bad);
+            assert!(
+                matches!(result, Err(LlmError::InvalidConfig(_))),
+                "expected InvalidConfig for {bad}, got {:?}",
+                result.map(|_| "ok")
+            );
+        }
+        assert!(LlmClient::new("http://127.0.0.1:1", "", "test-model", 1e300).is_ok());
+        assert!(LlmClient::new("http://127.0.0.1:1", "", "test-model", -5.0).is_ok());
     }
 }
