@@ -256,6 +256,12 @@ fn backup_restore_and_export_import() {
         .unwrap()
         .unwrap();
     assert_eq!(restored.tags, vec!["客户".to_string()]);
+    let raw = rusqlite::Connection::open(&db_path).unwrap();
+    let journal: String = raw
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(journal.to_lowercase(), "wal");
+    drop(raw);
 
     // Export → import into a fresh in-memory database.
     let exported = storage.export_json().unwrap();

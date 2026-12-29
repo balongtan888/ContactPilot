@@ -2,6 +2,15 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.4.0] - 2026-12-29
+
+### Fixed
+- `Storage::restore` 关闭旧连接后清理残留 WAL/SHM/journal 边车文件、复制备份并重新应用 PRAGMA，修复恢复后 journal_mode 等连接设置丢失及旧 WAL 回放风险。
+- `delete_contact` 使用事务同时删除联系人与标签，避免半删除。
+
+### Changed
+- 增加 `idx_contacts_platform_created` 索引支撑按平台列表查询。
+
 ## [0.3.0] - 2026-12-28
 
 ### Changed

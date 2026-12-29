@@ -57,6 +57,22 @@ fn parse_ts(raw: &str) -> DateTime<Utc> {
         .unwrap_or_else(|_| Utc::now())
 }
 
+/// WAL + NORMAL synchronous keeps single-user writes fast and durable
+/// enough for SQLite's crash guarantees; busy_timeout avoids transient
+/// SQLITE_BUSY errors under concurrent CLI/MCP access.
+fn apply_pragmas(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA busy_timeout = 5000;",
+    )?;
+    Ok(())
+}
+
+fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
 impl Storage {
     pub fn open(db_url: &str) -> Result<Self> {
         let path = sqlite_path(db_url);
@@ -71,12 +87,7 @@ impl Storage {
             }
             None => Connection::open_in_memory()?,
         };
-        // WAL + NORMAL synchronous keeps single-user writes fast and durable
-        // enough for SQLite's crash guarantees; busy_timeout avoids transient
-        // SQLITE_BUSY errors under concurrent CLI/MCP access.
-        conn.execute_batch(
-            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA busy_timeout = 5000;",
-        )?;
+        apply_pragmas(&conn)?;
         let storage = Self {
             conn,
             db_url: db_url.to_string(),
@@ -168,6 +179,7 @@ impl Storage {
             CREATE INDEX IF NOT EXISTS idx_executions_plan ON executions(plan_id);
             CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_log(action, ts);
             CREATE INDEX IF NOT EXISTS idx_contact_tags_tag ON contact_tags(tag);
+            CREATE INDEX IF NOT EXISTS idx_contacts_platform_created ON contacts(platform, created_at);
             "#,
         )?;
         Ok(())
@@ -289,13 +301,13 @@ impl Storage {
     }
 
     pub fn delete_contact(&self, contact_id: &str) -> Result<bool> {
-        let affected = self
-            .conn
-            .execute("DELETE FROM contacts WHERE id = ?1", params![contact_id])?;
-        self.conn.execute(
+        let tx = self.conn.unchecked_transaction()?;
+        let affected = tx.execute("DELETE FROM contacts WHERE id = ?1", params![contact_id])?;
+        tx.execute(
             "DELETE FROM contact_tags WHERE contact_id = ?1",
             params![contact_id],
         )?;
+        tx.commit()?;
         Ok(affected > 0)
     }
 
@@ -737,10 +749,17 @@ impl Storage {
                 )));
             }
         }
-        // Close the current handle by swapping in an in-memory connection, then replace the file.
+        // Close the current handle (checkpointing WAL), remove stale WAL/SHM
+        // sidecars so they cannot be replayed over the restored file, then
+        // replace the file and re-apply connection-level PRAGMAs.
         self.conn = Connection::open_in_memory()?;
+        let _ = fs::remove_file(sidecar_path(&dest, "-wal"));
+        let _ = fs::remove_file(sidecar_path(&dest, "-shm"));
+        let _ = fs::remove_file(sidecar_path(&dest, "-journal"));
         fs::copy(src, &dest)?;
-        self.conn = Connection::open(&dest)?;
+        let conn = Connection::open(&dest)?;
+        apply_pragmas(&conn)?;
+        self.conn = conn;
         self.init_schema()?;
         Ok(())
     }
