@@ -712,18 +712,75 @@ impl Storage {
     // -------------------------------------------------------------------- backup
 
     /// Consistent SQLite backup using SQLite's online backup API.
+    ///
+    /// The snapshot is written to a sibling temp file and renamed into place,
+    /// so an existing backup survives a failed backup. Backing up over the
+    /// live database file is rejected instead of deleting the open database.
     pub fn backup(&self, dest: &Path) -> Result<PathBuf> {
         let dest = dest.to_path_buf();
+        if dest.file_name().is_none() {
+            return Err(StorageError::Other(format!(
+                "invalid backup path: {}",
+                dest.display()
+            )));
+        }
         if let Some(parent) = dest.parent() {
             if !parent.as_os_str().is_empty() {
                 fs::create_dir_all(parent)?;
             }
         }
-        if dest.exists() {
-            fs::remove_file(&dest)?;
+        if let Some(db_path) = &self.path {
+            let same = fs::canonicalize(db_path).ok().is_some_and(|live| {
+                if let Ok(existing) = fs::canonicalize(&dest) {
+                    existing == live
+                } else {
+                    dest.parent()
+                        .map(|p| {
+                            let p = if p.as_os_str().is_empty() { Path::new(".") } else { p };
+                            fs::canonicalize(p)
+                                .ok()
+                                .and_then(|p| dest.file_name().map(|name| p.join(name)))
+                                .is_some_and(|candidate| candidate == live)
+                        })
+                        .unwrap_or(false)
+                }
+            });
+            if same {
+                return Err(StorageError::Other(
+                    "backup destination must not be the live database file".into(),
+                ));
+            }
         }
-        self.conn
-            .backup("main", &dest, None::<fn(rusqlite::backup::Progress)>)?;
+        let tmp_name = format!(
+            ".{}.{}.tmp",
+            dest.file_name().and_then(|s| s.to_str()).unwrap_or("backup"),
+            uuid::Uuid::new_v4().simple()
+        );
+        let tmp = dest.with_file_name(tmp_name);
+        if let Err(e) = self
+            .conn
+            .backup("main", &tmp, None::<fn(rusqlite::backup::Progress)>)
+        {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.into());
+        }
+        let renamed: std::io::Result<()> = match fs::rename(&tmp, &dest) {
+            Ok(()) => Ok(()),
+            Err(first) => {
+                #[cfg(windows)]
+                if dest.exists() {
+                    fs::remove_file(&dest)?;
+                    if fs::rename(&tmp, &dest).is_ok() {
+                        return Ok(dest);
+                    }
+                }
+                Err(first)
+            }
+        };
+        if let Err(e) = renamed {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.into());
+        }
         Ok(dest)
     }
 

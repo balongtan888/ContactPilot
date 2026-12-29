@@ -231,6 +231,37 @@ fn locked_field_is_not_overwritten_by_observation() {
 }
 
 #[test]
+fn backup_rejects_live_database_and_replaces_existing_snapshot() {
+    let dir = temp_dir("backup_safe");
+    let db_path = dir.join("cp.db");
+    let db_url = format!("sqlite://{}", db_path.display());
+    let mut storage = Storage::open(&db_url).unwrap();
+    let mut p = sample_profile("wx_safe");
+    storage.upsert_contact(&mut p).unwrap();
+
+    let err = storage
+        .backup(storage.file_path().expect("file-backed storage"))
+        .unwrap_err();
+    assert!(err.to_string().contains("live database"), "{err}");
+    assert_eq!(storage.count_contacts().unwrap(), 1);
+
+    let backup_path = dir.join("snapshot.db");
+    fs::write(&backup_path, b"stale snapshot").unwrap();
+    storage.backup(&backup_path).unwrap();
+    assert!(fs::metadata(&backup_path).unwrap().len() > 16);
+    let temp_leftovers: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+        .collect();
+    assert!(temp_leftovers.is_empty(), "{temp_leftovers:?}");
+
+    storage.delete_contact(&p.id).unwrap();
+    storage.restore(&backup_path).unwrap();
+    assert_eq!(storage.count_contacts().unwrap(), 1);
+}
+
+#[test]
 fn backup_restore_and_export_import() {
     let dir = temp_dir("backup");
     let db_path = dir.join("cp.db");
