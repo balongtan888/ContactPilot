@@ -195,11 +195,12 @@ impl<'a> TaskEngine<'a> {
 
         match plan.intent {
             TaskIntent::BatchRemark => {
-                let rule: RemarkRule = plan
-                    .params
-                    .get("rule")
-                    .and_then(|v| serde_json::from_value::<RemarkRule>(v.clone()).ok())
-                    .unwrap_or_else(|| self.remark_rule.clone());
+                let rule: RemarkRule = match plan.params.get("rule") {
+                    None | Some(Value::Null) => self.remark_rule.clone(),
+                    Some(raw) => serde_json::from_value::<RemarkRule>(raw.clone()).map_err(|e| {
+                        EngineError::InvalidState(format!("备注规则格式无效: {e}"))
+                    })?,
+                };
                 let proposals = propose_batch(&selected, &rule);
                 for p in proposals {
                     let (status, reason) = match p.status {

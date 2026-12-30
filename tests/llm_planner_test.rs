@@ -562,3 +562,23 @@ fn engine_rejects_malformed_or_unknown_filters_instead_of_widening_selection() {
     assert!(!selected.is_empty());
     assert!(selected.iter().all(|c| c.field_value("company").is_some()));
 }
+
+#[test]
+fn preview_rejects_malformed_remark_rule_instead_of_falling_back_to_default() {
+    let storage = Storage::open(":memory:").unwrap();
+    let adapter = SimulatedPlatform::new(demo::demo_state());
+    let mut engine = TaskEngine::new(&storage, Box::new(adapter), Box::new(UnavailableOcrEngine));
+    engine.sync_contacts().unwrap();
+
+    for bad_rule in [
+        json!("invalid-rule"),
+        json!({"template": "{name}-{company}", "max_length": "not-a-number"}),
+        json!({"template": 42}),
+    ] {
+        let mut plan = TaskPlan::new("批量改备注", TaskIntent::BatchRemark, "测试", "test");
+        plan.params = json!({"rule": bad_rule.clone()});
+        let err = engine.preview_plan(&plan).unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("备注规则格式无效"), "rule={bad_rule}: {msg}");
+    }
+}

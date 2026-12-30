@@ -40,6 +40,8 @@ pub enum ModelError {
     UnverifiedSource(SourceType),
     #[error("inferred() only accepts non-verified source types, got {0:?}")]
     InvalidInferredSource(SourceType),
+    #[error("confidence must be a finite number in [0, 1], got {0}")]
+    InvalidConfidence(f32),
 }
 
 // ---------------------------------------------------------------------------
@@ -110,6 +112,9 @@ impl ContactField {
         if !source_type.is_verified_source() {
             return Err(ModelError::UnverifiedSource(source_type));
         }
+        if !confidence.is_finite() {
+            return Err(ModelError::InvalidConfidence(confidence));
+        }
         Ok(Self {
             value: Some(value.to_string()),
             verified: true,
@@ -135,6 +140,9 @@ impl ContactField {
     ) -> Result<Self, ModelError> {
         if source_type.is_verified_source() {
             return Err(ModelError::InvalidInferredSource(source_type));
+        }
+        if !confidence.is_finite() {
+            return Err(ModelError::InvalidConfidence(confidence));
         }
         Ok(Self {
             value: None,

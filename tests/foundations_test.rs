@@ -506,3 +506,18 @@ fn planner_helpers() {
     );
     assert_eq!(extract_company("找出同一公司的联系人"), None);
 }
+
+#[test]
+fn contact_field_rejects_non_finite_confidence() {
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let err = ContactField::observed("x", SourceType::Ocr, "ocr", None, bad).unwrap_err();
+        assert!(matches!(err, ModelError::InvalidConfidence(_)), "{err}");
+        let err = ContactField::inferred("x", SourceType::Llm, "llm", None, bad).unwrap_err();
+        assert!(matches!(err, ModelError::InvalidConfidence(_)), "{err}");
+    }
+    // Finite out-of-range values keep being clamped to [0, 1].
+    let hi = ContactField::observed("x", SourceType::Ocr, "ocr", None, 3.0).unwrap();
+    assert_eq!(hi.source.unwrap().confidence, 1.0);
+    let lo = ContactField::inferred("x", SourceType::Llm, "llm", None, -1.0).unwrap();
+    assert_eq!(lo.source.unwrap().confidence, 0.0);
+}

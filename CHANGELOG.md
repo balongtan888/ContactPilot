@@ -2,6 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.16.0] - 2026-12-30
+
+### Fixed
+- `ContactField::observed`/`inferred` 拒绝 NaN/Infinity 置信度并返回 `InvalidConfidence`，修复 `clamp(0,1)` 对非有限值失效、置信度序列化异常的问题；新增回归测试。
+- 操作预览解析 `params.rule` 改为严格校验：字段缺失使用默认规则，但只要显式提供畸形规则（非对象、字段类型错误）即返回 `InvalidState`，不再静默回退默认模板生成错误备注；新增回归测试。
+
 ## [0.15.0] - 2026-12-30
 
 ### Fixed
