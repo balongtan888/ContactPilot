@@ -2,6 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.17.0] - 2027-01-01
+
+### Fixed
+- `OcrResult::mean_confidence` 将 NaN/Infinity 行置信度按 0 处理，避免单行异常分数让整页置信度变成 NaN；新增回归测试。
+- `extract_from_lines` 对非有限平均置信度回退到保守下限 0.3，修复所有抽取字段置信度被污染为 NaN 的问题；新增回归测试。
+
 ## [0.16.0] - 2026-12-30
 
 ### Fixed

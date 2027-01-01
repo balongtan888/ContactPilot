@@ -61,7 +61,13 @@ impl OcrResult {
         if self.lines.is_empty() {
             return 0.0;
         }
-        let sum: f32 = self.lines.iter().map(|l| l.score).sum();
+        // A single NaN/Inf score must not poison the whole page average (and
+        // then all extracted field confidences). Treat non-finite scores as 0.
+        let sum: f32 = self
+            .lines
+            .iter()
+            .map(|l| if l.score.is_finite() { l.score } else { 0.0 })
+            .sum();
         (sum / self.lines.len() as f32 * 1000.0).round() / 1000.0
     }
 }
@@ -252,5 +258,28 @@ impl OcrEngine for RapidOcrEngine {
             provider: format!("rapidocr-core:{}", self.model_set),
             elapsed_ms: started.elapsed().as_millis() as u64,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mean_confidence_treats_non_finite_scores_as_zero() {
+        let result = OcrResult {
+            lines: vec![
+                OcrLine { text: "a".into(), score: 1.0, bbox: None, quad: None },
+                OcrLine { text: "b".into(), score: f32::NAN, bbox: None, quad: None },
+            ],
+            provider: "test".into(),
+            elapsed_ms: 0,
+        };
+        assert_eq!(result.mean_confidence(), 0.5);
+        let all_bad = OcrResult {
+            lines: vec![OcrLine { text: "x".into(), score: f32::INFINITY, bbox: None, quad: None }],
+            ..Default::default()
+        };
+        assert_eq!(all_bad.mean_confidence(), 0.0);
     }
 }

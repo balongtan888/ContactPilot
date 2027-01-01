@@ -297,7 +297,13 @@ pub fn extract_from_lines(
 ) -> BTreeMap<String, ExtractedField> {
     let text = lines.join("\n");
     let mut fields = extract_from_text(&text);
-    let scale = mean_confidence.clamp(0.3, 1.0);
+    // `f32::clamp` propagates NaN, which would turn every extracted field's
+    // confidence into NaN. Fall back to the conservative floor instead.
+    let scale = if mean_confidence.is_finite() {
+        mean_confidence.clamp(0.3, 1.0)
+    } else {
+        0.3
+    };
     for field in fields.values_mut() {
         field.confidence = ((field.confidence * scale) * 1000.0).round() / 1000.0;
     }
@@ -318,4 +324,18 @@ pub fn extract_name_candidate(lines: &[String]) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_from_lines_keeps_confidences_finite_for_non_finite_mean() {
+        let fields = extract_from_lines(&["张伟".to_string()], f32::NAN);
+        assert!(!fields.is_empty());
+        assert!(fields.values().all(|f| f.confidence.is_finite()), "{fields:?}");
+        let fields = extract_from_lines(&["张伟".to_string()], f32::INFINITY);
+        assert!(fields.values().all(|f| f.confidence.is_finite()), "{fields:?}");
+    }
 }
