@@ -341,3 +341,30 @@ fn cli_demo_without_yes_is_preview_only() {
         .iter()
         .any(|a| a["action"] == "set_remark"));
 }
+
+#[test]
+fn cli_export_vcf_and_filter_contacts_by_company() {
+    let dir = temp_dir("cli_vcf");
+    run_ok(cli(&dir).args(["seed-sim"]));
+    run_ok(cli(&dir).args(["sync"]));
+
+    let out = run_ok(cli(&dir).args(["contacts", "--company", "机器人", "--json"]));
+    let rows = parse_json(&out);
+    let arr = rows.as_array().unwrap();
+    assert!(!arr.is_empty(), "expected robot companies in demo data");
+    assert!(arr
+        .iter()
+        .all(|row| row["company"].as_str().unwrap_or("").contains("机器人")));
+
+    let out = run_ok(cli(&dir).args(["contacts", "--company", "不存在的公司", "--json"]));
+    assert_eq!(parse_json(&out).as_array().unwrap().len(), 0);
+
+    let vcf = dir.join("contacts.vcf");
+    let out = run_ok(cli(&dir).args(["export-vcf", vcf.to_str().unwrap()]));
+    assert!(out.contains("8 个联系人") && out.contains("vCard 3.0"), "{out}");
+    let text = std::fs::read_to_string(&vcf).unwrap();
+    assert!(text.starts_with("BEGIN:VCARD\r\nVERSION:3.0\r\n"), "{text}");
+    assert_eq!(text.matches("BEGIN:VCARD").count(), 8);
+    assert_eq!(text.matches("END:VCARD").count(), 8);
+    assert!(text.contains("FN:张伟"), "{text}");
+}

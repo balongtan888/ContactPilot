@@ -2,6 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.18.0] - 2027-01-02
+
+### Added
+- 新增 vCard 3.0 导出：`vcard` 模块提供 `contact_to_vcard`/`contacts_to_vcard`，输出 CRLF 换行的 `FN`/`N`/`ORG`/`TITLE`/`TEL`/`EMAIL`/`NOTE`/`CATEGORIES`，并转义反斜杠、分号、逗号与换行；新增 CLI `export-vcf <file>` 并写入 `db.export_vcf` 审计记录；新增单元与 CLI 回归测试。
+- `contacts` 命令新增 `--company <关键词>`，按 company 字段大小写不敏感包含过滤；新增 CLI 回归测试。
+
 ## [0.17.0] - 2027-01-01
 
 ### Fixed

@@ -67,6 +67,9 @@ enum Commands {
         search: Option<String>,
         #[arg(long)]
         tag: Option<String>,
+        /// 只显示 company 字段包含该关键词的联系人（大小写不敏感）
+        #[arg(long)]
+        company: Option<String>,
     },
     /// 查找重复联系人候选（只读；--merge-preview 显示合并预览，不写库）
     Duplicates {
@@ -145,6 +148,8 @@ enum Commands {
     Restore { src: String },
     /// 导出 JSON
     Export { file: String },
+    /// 导出 vCard 3.0（.vcf）
+    ExportVcf { file: String },
     /// 从 JSON 导入联系人
     Import {
         file: String,
@@ -512,7 +517,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
             Ok(())
         }
-        Commands::Contacts { search, tag } => {
+        Commands::Contacts { search, tag, company } => {
             let engine = build_engine(&storage, &cli)?;
             let contacts = storage.list_contacts(Some(engine.platform()))?;
             let needle = search.as_ref().map(|s| s.to_lowercase());
@@ -526,6 +531,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     if let Some(tag) = tag {
                         if !c.tags.iter().any(|t| t == tag) {
+                            return false;
+                        }
+                    }
+                    if let Some(company) = company {
+                        let needle = company.trim().to_lowercase();
+                        if !needle.is_empty()
+                            && !c
+                                .field_value("company")
+                                .map(|v| v.to_lowercase().contains(&needle))
+                                .unwrap_or(false)
+                        {
                             return false;
                         }
                     }
@@ -907,6 +923,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map(|a| a.len())
                 .unwrap_or(0);
             println!("已导出 {n} 个联系人到 {file}");
+            Ok(())
+        }
+        Commands::ExportVcf { file } => {
+            let contacts = storage.list_contacts(None)?;
+            let text = contactpilot::vcard::contacts_to_vcard(&contacts);
+            if let Some(parent) = Path::new(file).parent() {
+                if !parent.as_os_str().is_empty() {
+                    std::fs::create_dir_all(parent)?;
+                }
+            }
+            std::fs::write(file, text)?;
+            storage.add_audit(
+                "cli",
+                "db.export_vcf",
+                "database",
+                "",
+                json!({"file": file, "contacts": contacts.len()}),
+            )?;
+            println!("已导出 {} 个联系人到 {}（vCard 3.0）", contacts.len(), file);
             Ok(())
         }
         Commands::Import { file, replace } => {

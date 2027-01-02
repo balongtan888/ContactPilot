@@ -30,5 +30,6 @@ pub mod remark;
 pub mod storage;
 pub mod synth;
 pub mod tagging;
+pub mod vcard;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
